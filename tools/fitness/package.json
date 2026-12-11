@@ -1,0 +1,13 @@
+{
+  "name": "@payments/fitness",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:unit": "bun test"
+  },
+  "dependencies": {
+    "@payments/core": "workspace:*",
+    "@oxlint/plugins": "catalog:",
+    "zod": "catalog:"
+  }
+}

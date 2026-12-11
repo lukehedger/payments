@@ -1,0 +1,45 @@
+{
+  "name": "payments",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "workspaces": [
+    "core",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "fitness": "bun tools/fitness/scripts/check.ts",
+    "fmt": "oxfmt",
+    "lint": "bun --bun oxlint --deny-warnings",
+    "types": "bun check && bun check -p tools/wren/claude",
+    "mutation": "turbo mutation",
+    "test:unit": "turbo test:unit",
+    "verify": "bun lint --fix && bun fmt && bun types && bun fitness && bun test:unit"
+  },
+  "catalog": {
+    "@aws-lambda-powertools/logger": "2.36.0",
+    "@aws-lambda-powertools/metrics": "2.36.0",
+    "@aws-lambda-powertools/tracer": "2.36.0",
+    "@oxlint/plugins": "1.95.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@types/aws-lambda": "8.10.164",
+    "@types/bun": "1.4.4",
+    "@types/node": "26.6.6",
+    "aws-xray-sdk-core": "3.12.0",
+    "fast-check": "4.10.2",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "turbo": "2.11.11",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:"
+  }
+}
