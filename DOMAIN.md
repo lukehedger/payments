@@ -56,6 +56,7 @@ A payment is an immutable context record plus an append-only stream of events. `
 
 ```ts
 type PaymentState = {
+  context: PaymentContext; // The immutable context of section 2.3.
   status: PaymentStatus;
   authorisedAmount: number; // Money. Minor units.
   capturedAmount: number; // Money. Minor units.
@@ -193,13 +194,14 @@ const decide = (state: PaymentState | undefined, command: PaymentCommand): Decis
 
 The decider checks the current status against the transition table. It then checks the amounts in the command against the invariants:
 
-- `request_capture` must not exceed the authorised amount.
+- `confirm_authorisation` must not exceed the amount.
+- `request_capture` and `confirm_capture` must not exceed the authorised amount.
 - `confirm_funds_received` must carry exactly the amount.
 - `request_refund` must fit within the captured amount less the confirmed and requested refunds.
 - `confirm_refund` and `fail_refund` must name a refund that is `requested`.
 - `expire_payment` must arrive at or after `expiresAt`.
 
-The decider rejects any command it cannot approve with a named reason, such as `'Capture failed: amount exceeds authorised amount'`. A rejection appends nothing. A funds-received notification with the wrong amount is a rejection. Its outcome on the wide event raises an alarm. Finance resolves the transfer by hand.
+The decider rejects any command it cannot approve with a code and a named reason, such as `'Capture failed: amount exceeds authorised amount'`. The code is the invariant the command would break. A rejection that protects no invariant has its own code: `transition-not-allowed` for a status outside the transition table, `refund-not-requested` and `expiry-not-reached`. A rejection appends nothing. A funds-received notification with the wrong amount is a rejection. Its outcome on the wide event raises an alarm. Finance resolves the transfer by hand.
 
 ### 3.4 Evolve
 
