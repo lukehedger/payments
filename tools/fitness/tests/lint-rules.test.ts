@@ -211,6 +211,27 @@ const probes: readonly Probe[] = [
     expected: 'The effects package starts durable functions',
   },
   {
+    rule: 'the constructs package imports the gate',
+    directory: 'packages/constructs',
+    source:
+      "import type { Payments } from '@payments/gate';\nexport type Binding = Payments;",
+    expected: 'The constructs package wires AWS primitives',
+  },
+  {
+    rule: 'the stack imports the store',
+    directory: 'infra',
+    source:
+      "import type { EventLog } from '@payments/store';\nexport type Log = EventLog<never>;",
+    expected: 'The stack provisions infrastructure',
+  },
+  {
+    rule: 'the stack imports a handler by its path',
+    directory: 'infra',
+    source:
+      "import { handler } from '../api/payments/read-payment.ts';\nexport const read = handler;",
+    expected: 'The stack never imports application code',
+  },
+  {
     rule: 'a conditional marker sits in a run of imports',
     directory: 'packages/errors',
     source:

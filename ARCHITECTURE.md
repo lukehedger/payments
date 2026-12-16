@@ -146,7 +146,7 @@ Any other async mechanism (SQS queue, S3 trigger, DynamoDB Stream consumer, Even
 ## Codebase structure
 
 - `core/` - the functional core: state, transitions and domain rules
-- `packages/` - the boundary around the core: schema, gate, store, errors and telemetry, plus the acquirer and effects adapters
+- `packages/` - the boundary around the core: schema, gate, store, errors and telemetry, plus the acquirer and effects adapters and the CDK constructs
 - `tools/` - repo-internal CLIs that agents run: the fitness functions, the status line and the wren plugin
 - `docs/` - strategy documents and agent design
 
@@ -300,7 +300,9 @@ Each row names the check that catches the anti-pattern. A row marked review has 
 | Anti-pattern                                                                                      | Caught by                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A second application stack definition, or infrastructure split per feature or per environment     | Review                                                                                                                                                  |
-| A stack or resource name built from the environment or the account                                | Review, until the stack test that `.claude/rules/cdk.md` asks for exists                                                                                |
+| A stack or resource name built from the environment or the account                                | Stack test: `synthesises the same template in every account` in `infra/tests/stack.test.ts`                                                             |
+| Infrastructure that imports application code, or a construct that imports a workspace package     | oxlint layer import rules for `infra/` and `packages/constructs/`                                                                                       |
+| A protected route on an API with no authoriser                                                    | Constructs test: `fails the synth when a protected route has no authoriser` in `packages/constructs/tests/api.test.ts`                                  |
 | Business logic or lifecycle handling in a handler                                                 | Review. The layer rule for each handler directory stops a handler importing the core, the store or an AWS SDK.                                          |
 | A read that loads or projects state outside the gate                                              | oxlint layer import rules                                                                                                                               |
 | A read sent through the decider as a command                                                      | Review                                                                                                                                                  |
@@ -328,7 +330,7 @@ Each row names the check that catches the anti-pattern. A row marked review has 
 | An `AssertionError` caught so the code can carry on                                               | Review                                                                                                                                                  |
 | An assertion that a valid command can trigger, or a rejection that only a bug can trigger         | Review                                                                                                                                                  |
 | A failed assertion classified as an ordinary server error                                         | Errors unit tests                                                                                                                                       |
-| An assertion failure that raises no alarm                                                         | Review, until the constructs tests that `.claude/rules/cdk.md` asks for exist                                                                           |
+| An assertion failure that raises no alarm                                                         | Constructs test: `fires an alarm on a single failed assertion`. The stack test checks that every function has the alarm.                                |
 | A `src/` directory anywhere in the project                                                        | Review                                                                                                                                                  |
 | A TypeScript file longer than 400 lines                                                           | oxlint: `max-lines`                                                                                                                                     |
 | A file that holds more than one responsibility                                                    | Review                                                                                                                                                  |

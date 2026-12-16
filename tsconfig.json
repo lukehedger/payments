@@ -21,6 +21,7 @@
     "api/**/*.ts",
     "async/**/*.ts",
     "core/**/*.ts",
+    "infra/**/*.ts",
     "packages/**/*.ts",
     "tools/**/*.ts"
   ],

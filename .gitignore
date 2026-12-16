@@ -9,3 +9,4 @@ reports
 
 # The orchestrator records the interviews and the build here
 .arca
+cdk.out

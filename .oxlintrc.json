@@ -334,6 +334,75 @@
       }
     },
     {
+      "files": ["packages/constructs/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@payments/*",
+                  "@aws-sdk/*",
+                  "@aws/*",
+                  "@aws-lambda-powertools/*"
+                ],
+                "message": "The constructs package wires AWS primitives the same way every time. It knows nothing of the application, so it imports no workspace package and no runtime AWS library."
+              },
+              {
+                "group": [
+                  "../**/core/**",
+                  "../**/packages/**",
+                  "../**/tools/**"
+                ],
+                "message": "Import another workspace package by its name so the layer rules apply."
+              },
+              {
+                "group": ["bun", "bun:*", "!bun:test"],
+                "message": "Bun is dev tooling only. Deployed code runs on Node.js."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["infra/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@payments/*",
+                  "!@payments/constructs",
+                  "@aws-sdk/*",
+                  "@aws/*",
+                  "@aws-lambda-powertools/*"
+                ],
+                "message": "The stack provisions infrastructure with the constructs package. It never imports application code: point a function's entry at its handler file instead."
+              },
+              {
+                "group": [
+                  "../**/core/**",
+                  "../**/packages/**",
+                  "../**/tools/**",
+                  "../**/api/**",
+                  "../**/async/**"
+                ],
+                "message": "The stack never imports application code. Point a function's entry at its handler file, and import the constructs by their package name."
+              },
+              {
+                "group": ["bun", "bun:*", "!bun:test"],
+                "message": "Bun is dev tooling only. Deployed code runs on Node.js."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["api/**", "async/**", "packages/**"],
       "rules": {
         "no-restricted-globals": [

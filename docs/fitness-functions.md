@@ -8,23 +8,25 @@ Every rule in [ARCHITECTURE.md](../ARCHITECTURE.md) has a row in its anti-patter
 
 `bun verify` runs every check below except the mutation tests. `bun mutation` runs those.
 
-| Check                        | Where                                                  | Enforces                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Layer import rules           | `no-restricted-imports` overrides in `.oxlintrc.json`  | Each package imports only the layer below it. The core imports no workspace package and no SDK.                               |
-| Core globals                 | `no-restricted-globals` and `import/no-nodejs-modules` | The core reads no clock, environment or other global and does no I/O.                                                         |
-| `deterministic-core`         | `tools/fitness/rules/deterministic-core.ts`            | The core never reaches `Math.random`, through an alias or a computed key either.                                              |
-| `checked-core`               | `tools/fitness/rules/checked-core.ts`                  | The core accepts no `unknown`, so it only sees parsed values.                                                                 |
-| `no-undeclared-dependencies` | `tools/fitness/rules/no-undeclared-dependencies.ts`    | Every import is declared in the nearest `package.json`.                                                                       |
-| `type-parameter-name`        | `tools/fitness/rules/type-parameter-name.ts`           | A type parameter names its role, never `T` or `TEvent`.                                                                       |
-| `conditional-marker`         | `tools/fitness/rules/conditional-marker.ts`            | Each state-mode marker sits where the formatter cannot move it, so applying the state mode keeps and deletes the right lines. |
-| `max-lines`                  | `.oxlintrc.json`                                       | No TypeScript file is longer than 400 lines, so an agent reads it whole.                                                      |
-| Lint probes                  | `tools/fitness/tests/lint-rules.test.ts`               | Each lint rule above still fails a deliberate violation.                                                                      |
-| Domain drift                 | `tools/fitness/drift.ts`                               | DOMAIN.md and `core/vocabulary.ts` name the same commands, events, statuses and invariants.                                   |
-| Invariant coverage           | `tools/fitness/invariants.ts`                          | Every invariant has a property test that ran and passed.                                                                      |
-| Boundary type                | `Assert<Same<...>>` from `packages/schema/`            | A command schema accepts exactly the commands the core decides.                                                               |
-| Gate tests                   | `packages/gate/tests/`                                 | The gate persists nothing that the core has not checked.                                                                      |
-| Store contract               | `packages/store/tests/contract/`                       | Two concurrent writes at the same version never both succeed.                                                                 |
-| Mutation tests               | `core/stryker.config.json`                             | The core tests kill at least 80% of the mutants.                                                                              |
+| Check                        | Where                                                  | Enforces                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Layer import rules           | `no-restricted-imports` overrides in `.oxlintrc.json`  | Each package imports only the layer below it. The core imports no workspace package and no SDK.                                     |
+| Core globals                 | `no-restricted-globals` and `import/no-nodejs-modules` | The core reads no clock, environment or other global and does no I/O.                                                               |
+| `deterministic-core`         | `tools/fitness/rules/deterministic-core.ts`            | The core never reaches `Math.random`, through an alias or a computed key either.                                                    |
+| `checked-core`               | `tools/fitness/rules/checked-core.ts`                  | The core accepts no `unknown`, so it only sees parsed values.                                                                       |
+| `no-undeclared-dependencies` | `tools/fitness/rules/no-undeclared-dependencies.ts`    | Every import is declared in the nearest `package.json`.                                                                             |
+| `type-parameter-name`        | `tools/fitness/rules/type-parameter-name.ts`           | A type parameter names its role, never `T` or `TEvent`.                                                                             |
+| `conditional-marker`         | `tools/fitness/rules/conditional-marker.ts`            | Each state-mode marker sits where the formatter cannot move it, so applying the state mode keeps and deletes the right lines.       |
+| `max-lines`                  | `.oxlintrc.json`                                       | No TypeScript file is longer than 400 lines, so an agent reads it whole.                                                            |
+| Lint probes                  | `tools/fitness/tests/lint-rules.test.ts`               | Each lint rule above still fails a deliberate violation.                                                                            |
+| Domain drift                 | `tools/fitness/drift.ts`                               | DOMAIN.md and `core/vocabulary.ts` name the same commands, events, statuses and invariants.                                         |
+| Invariant coverage           | `tools/fitness/invariants.ts`                          | Every invariant has a property test that ran and passed.                                                                            |
+| Boundary type                | `Assert<Same<...>>` from `packages/schema/`            | A command schema accepts exactly the commands the core decides.                                                                     |
+| Gate tests                   | `packages/gate/tests/`                                 | The gate persists nothing that the core has not checked.                                                                            |
+| Store contract               | `packages/store/tests/contract/`                       | Two concurrent writes at the same version never both succeed.                                                                       |
+| Stack tests                  | `infra/tests/stack.test.ts`                            | The stack synthesises the same template in every account and wires each resource to the next.                                       |
+| Construct tests              | `packages/constructs/tests/`                           | Each construct applies its defaults, a failed assertion fires an alarm and a protected route without an authoriser fails the synth. |
+| Mutation tests               | `core/stryker.config.json`                             | The core tests kill at least 80% of the mutants.                                                                                    |
 
 `bun fitness` runs `tools/fitness/scripts/check.ts`, which runs domain drift and invariant coverage. oxlint loads the rules in `tools/fitness/rules/` as the `fitness` plugin.
 
