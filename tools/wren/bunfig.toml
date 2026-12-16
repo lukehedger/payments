@@ -1,3 +1,0 @@
-[test]
-# The mod tests run under `claude plugin test`, which provides their kit.
-pathIgnorePatterns = ["claude/tests/**"]

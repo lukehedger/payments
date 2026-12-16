@@ -1,8 +1,0 @@
-{
-  "name": "@payments/status-line",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test:unit": "bun test"
-  }
-}
