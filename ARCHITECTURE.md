@@ -154,7 +154,7 @@ The shell adds these directories when it first needs them:
 
 - `api/` - thin Lambda handlers behind API Gateway
 - `async/` - handlers for durable functions, queues, schedules and streams
-- `infra/` - the CDK app, laid out as `.claude/rules/cdk.md` sets
+- `infra/` - the CDK app, laid out as `.claude/rules/cdk.md` sets, and in `infra/smoke/` the smoke tests that the pipeline runs against dev
 
 Each top-level directory and each package holds its modules directly, with no `src/` directory between. A handler lives at `api/<resource>/<operation>.ts` (such as `api/orders/read-order.ts`), the core model at `core/<entity>.ts`, the binding of the gate for an entity at `packages/gate/<entity>.ts` and a package's entry point at `packages/<name>/index.ts`. Tests sit beside the modules in `tests/`.
 

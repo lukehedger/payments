@@ -1,0 +1,250 @@
+# CONTRIBUTING.md defines this pipeline. Change both in the same commit.
+name: pipeline
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  AWS_REGION: eu-west-2
+
+jobs:
+  verify:
+    name: verify
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: ./package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Runs the stack and construct tests among the unit tests.
+      - name: Verify
+        run: bun verify
+
+      # bun verify fixes lint and formatting in place, so a changed file means the author never ran it.
+      - name: Check that verify changed nothing
+        run: git diff --exit-code
+
+  mutation:
+    name: mutation
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # A manual run, or a push whose previous commit is unknown, tests the core anyway.
+      - name: Find a change to core/
+        id: core
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- core/; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Bun
+        if: steps.core.outputs.changed == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: ./package.json
+
+      - name: Install dependencies
+        if: steps.core.outputs.changed == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Mutation tests
+        if: steps.core.outputs.changed == 'true'
+        run: bun mutation
+
+  # Every push synthesises, so a change to infra/ always runs cdk synth.
+  synth:
+    name: synth
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: ./package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Synthesise for dev
+        working-directory: infra
+        env:
+          CDK_DEFAULT_ACCOUNT: ${{ vars.DEV_AWS_ACCOUNT_ID }}
+          CDK_DEFAULT_REGION: ${{ env.AWS_REGION }}
+          ACQUIRER_BASE_URL: ${{ vars.DEV_ACQUIRER_BASE_URL }}
+          ORDER_SERVICE_ROLE_ARN: ${{ vars.DEV_ORDER_SERVICE_ROLE_ARN }}
+          ORDER_SERVICE_EVENT_BUS_ARN: ${{ vars.DEV_ORDER_SERVICE_EVENT_BUS_ARN }}
+          FINANCE_SERVICE_ROLE_ARN: ${{ vars.DEV_FINANCE_SERVICE_ROLE_ARN }}
+          FINANCE_SERVICE_EVENT_BUS_ARN: ${{ vars.DEV_FINANCE_SERVICE_EVENT_BUS_ARN }}
+        run: bun run cdk synth --quiet --output cdk.out/dev
+
+      - name: Synthesise for production
+        working-directory: infra
+        env:
+          CDK_DEFAULT_ACCOUNT: ${{ vars.PRODUCTION_AWS_ACCOUNT_ID }}
+          CDK_DEFAULT_REGION: ${{ env.AWS_REGION }}
+          ACQUIRER_BASE_URL: ${{ vars.PRODUCTION_ACQUIRER_BASE_URL }}
+          ORDER_SERVICE_ROLE_ARN: ${{ vars.PRODUCTION_ORDER_SERVICE_ROLE_ARN }}
+          ORDER_SERVICE_EVENT_BUS_ARN: ${{ vars.PRODUCTION_ORDER_SERVICE_EVENT_BUS_ARN }}
+          FINANCE_SERVICE_ROLE_ARN: ${{ vars.PRODUCTION_FINANCE_SERVICE_ROLE_ARN }}
+          FINANCE_SERVICE_EVENT_BUS_ARN: ${{ vars.PRODUCTION_FINANCE_SERVICE_EVENT_BUS_ARN }}
+        run: bun run cdk synth --quiet --output cdk.out/production
+
+      # Each asset directory is named by the hash of its content, so equal names mean production runs the code that dev tested.
+      - name: Check that both environments deploy the same assets
+        working-directory: infra
+        run: diff <(ls cdk.out/dev | grep '^asset\.') <(ls cdk.out/production | grep '^asset\.')
+
+      - name: Upload the cloud assemblies
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloud-assemblies
+          path: infra/cdk.out
+          if-no-files-found: error
+
+  dev:
+    name: deploy dev
+    needs: [verify, mutation, synth]
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    environment: dev
+    # A later push waits for this deployment to finish, so two never overlap.
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: ./package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download the cloud assemblies
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cloud-assemblies
+          path: infra/cdk.out
+
+      - name: Assume the deploy role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.DEV_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy
+        working-directory: infra
+        run: bun run cdk deploy --app cdk.out/dev --all --require-approval never
+
+      - name: Read the API URL
+        id: stack
+        run: |
+          url=$(aws cloudformation describe-stacks --stack-name payments \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          echo "api-url=$url" >> "$GITHUB_OUTPUT"
+
+      # The API admits only the roles its resource policy names, so the smoke tests call it as the order service.
+      - name: Assume the order service role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.DEV_ORDER_SERVICE_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Smoke tests against the acquirer sandbox
+        working-directory: infra
+        env:
+          PAYMENTS_API_URL: ${{ steps.stack.outputs.api-url }}
+          ACQUIRER_SANDBOX_CARD_TOKEN: ${{ vars.ACQUIRER_SANDBOX_CARD_TOKEN }}
+        run: bun run smoke
+
+  production:
+    name: deploy production
+    needs: [dev]
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: ./package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download the cloud assemblies
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cloud-assemblies
+          path: infra/cdk.out
+
+      - name: Assume the deploy role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.PRODUCTION_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy
+        working-directory: infra
+        run: bun run cdk deploy --app cdk.out/production --all --require-approval never

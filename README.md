@@ -47,6 +47,27 @@ The stack creates the secrets `payments/acquirer-api-key` and `payments/acquirer
 | `PaymentEventsBusArn` | The bus that publishes every payment event                  |
 | `AlarmTopicArn`       | The topic that the composite alarm notifies on ALARM and OK |
 
+### Pipeline
+
+`.github/workflows/pipeline.yml` runs the checks and the deployments that [CONTRIBUTING.md](CONTRIBUTING.md) describes on each push to `main`. It synthesises one cloud assembly for each account from the same commit. It deploys the dev assembly, runs the smoke tests in `infra/smoke/` and then deploys the production assembly.
+
+The pipeline reads each value as a GitHub repository variable. Set each `<ENV>_` variable once as `DEV_` and once as `PRODUCTION_`:
+
+| Variable                              | Holds                                                                      |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| `<ENV>_AWS_ACCOUNT_ID`                | The account of the environment                                             |
+| `<ENV>_DEPLOY_ROLE_ARN`               | The role that the pipeline assumes through GitHub OIDC to run `cdk deploy` |
+| `<ENV>_ACQUIRER_BASE_URL`             | The value of `ACQUIRER_BASE_URL` above                                     |
+| `<ENV>_ORDER_SERVICE_ROLE_ARN`        | The value of `ORDER_SERVICE_ROLE_ARN` above                                |
+| `<ENV>_ORDER_SERVICE_EVENT_BUS_ARN`   | The value of `ORDER_SERVICE_EVENT_BUS_ARN` above                           |
+| `<ENV>_FINANCE_SERVICE_ROLE_ARN`      | The value of `FINANCE_SERVICE_ROLE_ARN` above                              |
+| `<ENV>_FINANCE_SERVICE_EVENT_BUS_ARN` | The value of `FINANCE_SERVICE_EVENT_BUS_ARN` above                         |
+| `ACQUIRER_SANDBOX_CARD_TOKEN`         | A card token that the acquirer sandbox authorises, for the smoke tests     |
+
+Each account must be bootstrapped for CDK. Its deploy role trusts the GitHub OIDC provider for the GitHub environment of the same name, `dev` or `production`, and may assume the CDK bootstrap roles. Neither environment has a required reviewer, because no deployment waits for a person.
+
+The smoke tests call the API as the dev order service, because the API admits only the roles its resource policy names. The dev order service role must therefore also trust the GitHub OIDC provider for the `dev` environment.
+
 ## Documents
 
 - [DOMAIN.md](DOMAIN.md) defines the domain model: its language, statuses, transitions and invariants.

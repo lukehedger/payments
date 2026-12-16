@@ -60,6 +60,7 @@
       "devDependencies": {
         "aws-cdk": "catalog:",
         "esbuild": "catalog:",
+        "zod": "catalog:",
       },
     },
     "packages/acquirer": {

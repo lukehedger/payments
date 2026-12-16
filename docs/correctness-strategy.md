@@ -1,6 +1,6 @@
 # Correctness strategy
 
-Correctness comes from automated checks. The agent runs the fast checks before it hands over a change. CI runs them again with the slower checks before merge.
+Correctness comes from automated checks. The agent runs the fast checks before it hands over a change. The pipeline runs them again with the slower checks on every push to `main`, before it deploys.
 
 Each check proves one thing. Use the cheapest check that proves it. Run checks from cheapest to most expensive and stop at the first failure.
 
@@ -16,6 +16,7 @@ Each check proves one thing. Use the cheapest check that proves it. Run checks f
 | Unit tests                | Each specified example produces the expected decision or response.                                                 | Every change                  |
 | Infrastructure assertions | The synthesised stack has the resources and settings its tests assert, once `infra/` exists.                       | Every change                  |
 | Mutation tests            | The core's tests fail when the core's behaviour changes.                                                           | Core changes and before merge |
+| Smoke tests               | The deployed dev stack guards its routes and authorises a card payment with the acquirer sandbox.                  | Every deployment to dev       |
 | Production signals        | Alarms, failure metrics and SLOs show the system behaves in production.                                            | Continuously                  |
 
 ## Rules
