@@ -341,7 +341,7 @@ export const finishInterview = async (
   return ok(
     [
       `Completed the ${id} interview. Outputs: ${outputs.map((output) => output.path).join(', ')}.${note}`,
-      'Ship the outputs: commit them, push the branch and open a pull request. Every build session starts from origin/main, so it reads them only once they merge.',
+      'Ship the outputs: commit them and push them to main with git push origin HEAD:main. Every build session starts from origin/main, so it reads them only once they are there.',
       next,
     ].join('\n\n'),
   );

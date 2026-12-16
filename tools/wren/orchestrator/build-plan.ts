@@ -18,7 +18,7 @@ import {
 export type StepDefinition = {
   readonly title: string;
   readonly requiredFor: readonly ProjectKind[];
-  /** The steps whose pull requests must merge first, because each session starts from origin/main. */
+  /** The steps whose commits must reach origin/main first, because each session starts from origin/main. */
   readonly dependsOn: (kind: ProjectKind) => readonly StepId[];
   /** The interviews whose outputs this step reads. */
   readonly interviews: (kind: ProjectKind) => readonly InterviewId[];
@@ -63,14 +63,10 @@ export const STEPS: Readonly<Record<StepId, StepDefinition>> = {
   },
 };
 
-/**
- * A pull request a step builds on. A redo refines one that `merged`. A session that addresses review feedback
- * revises one that is `open`, and pushes to its branch.
- */
+/** The commit an earlier attempt pushed to main, which a redo refines. */
 export type Prior = {
-  readonly pullRequest: string;
+  readonly commit: string;
   readonly summary: string;
-  readonly state: 'merged' | 'open';
 };
 
 export type StepRecord = {
@@ -92,15 +88,8 @@ export type StepRecord = {
       readonly prior?: Prior;
     }
   | {
-      readonly status: 'review';
-      readonly pullRequest: string;
-      readonly summary: string;
-      /** Why the last session that addressed the review stopped without a push, so the pane can show it. */
-      readonly note?: string;
-    }
-  | {
       readonly status: 'complete';
-      readonly pullRequest: string;
+      readonly commit: string;
       readonly summary: string;
     }
   | { readonly status: 'skipped'; readonly reason: string }
@@ -111,17 +100,16 @@ const STATUS_PHRASES: Readonly<Record<StepStatus, string>> = {
   pending: 'is pending',
   starting: 'is starting',
   running: 'is running',
-  review: 'is in review',
   complete: 'is complete',
   skipped: 'was skipped',
   failed: 'failed',
 };
 
-/** A step's status as a sentence without its full stop, such as "The core step is in review". */
+/** A step's status as a sentence without its full stop, such as "The core step is running". */
 export const stepState = (step: Pick<StepRecord, 'id' | 'status'>): string =>
   `The ${step.id} step ${STATUS_PHRASES[step.status]}`;
 
-/** A step that a later step may build on: its pull request merged, or a person built it. */
+/** A step that a later step may build on: its commit is on origin/main, or a person built it. */
 export const isDone = (step: StepRecord): boolean =>
   step.status === 'complete' || step.status === 'skipped';
 
@@ -211,15 +199,11 @@ export const downstreamOf = (
   ];
 };
 
-/**
- * Whether the periodic tick has work: a pull request in review to sync, or, with auto-advance on, a step that can
- * start. A tick with no work runs no process.
- */
+/** Whether the periodic tick has work: with auto-advance on, a step that can start. A tick with no work runs no process. */
 export const isWatching = (
   steps: readonly StepRecord[],
   interviews: Readonly<Record<InterviewId, InterviewRecord>>,
   kind: ProjectKind,
   isAutoAdvance: boolean,
 ): boolean =>
-  steps.some((step) => step.status === 'review') ||
-  (isAutoAdvance && runnableSteps(steps, interviews, kind).length > 0);
+  isAutoAdvance && runnableSteps(steps, interviews, kind).length > 0;

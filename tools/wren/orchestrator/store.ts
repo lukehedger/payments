@@ -12,7 +12,7 @@ import {
   type StepId,
 } from './vocabulary.ts';
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 create table if not exists interviews (
@@ -52,9 +52,8 @@ create table if not exists steps (
   agent_id text,
   claim_id text,
   claimed_at text,
-  pull_request text,
+  commit_sha text,
   summary text,
-  prior_state text,
   reason text,
   ticket text,
   updated_at text not null
@@ -166,7 +165,7 @@ const migrate = (database: Database, path: string): void => {
       addColumn('outputs', 'base_sha256');
       addColumn('build', 'armed_at');
       addColumn('build', 'auto_since');
-      for (const column of ['claim_id', 'claimed_at', 'prior_state'])
+      for (const column of ['claim_id', 'claimed_at', 'commit_sha'])
         addColumn('steps', column);
       database.run(`pragma user_version = ${SCHEMA_VERSION}`);
     })
@@ -290,11 +289,11 @@ export const openStore = (path: string, now: () => string): Store => {
   const writeStep = (step: StepRecord): void => {
     database
       .query(
-        `insert into steps (id, status, attempt, agent_id, claim_id, claimed_at, pull_request, summary, prior_state, reason, ticket, updated_at)
-         values ($id, $status, $attempt, $agentId, $claimId, $claimedAt, $pullRequest, $summary, $priorState, $reason, $ticket, $at)
+        `insert into steps (id, status, attempt, agent_id, claim_id, claimed_at, commit_sha, summary, reason, ticket, updated_at)
+         values ($id, $status, $attempt, $agentId, $claimId, $claimedAt, $commit, $summary, $reason, $ticket, $at)
          on conflict (id) do update set status = $status, attempt = $attempt, agent_id = $agentId, claim_id = $claimId,
-           claimed_at = $claimedAt, pull_request = $pullRequest, summary = $summary, prior_state = $priorState,
-           reason = $reason, ticket = $ticket, updated_at = $at`,
+           claimed_at = $claimedAt, commit_sha = $commit, summary = $summary, reason = $reason, ticket = $ticket,
+           updated_at = $at`,
       )
       .run({
         id: step.id,

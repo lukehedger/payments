@@ -62,7 +62,7 @@ const applied = (outcome: Outcome<StepRecord>): StepRecord => {
 
 const AT = '2026-01-01T00:00:00.000Z';
 
-const PULL_REQUEST = 'https://github.com/org/repo/pull/1';
+const COMMIT = 'a'.repeat(40);
 
 const run = (step: StepRecord, agentId = 'agent-1'): StepRecord =>
   applied(
@@ -79,7 +79,7 @@ const complete = (id: StepId): StepRecord => ({
   id,
   attempt: 1,
   status: 'complete',
-  pullRequest: 'pr',
+  commit: COMMIT,
   summary: '',
 });
 
@@ -225,13 +225,16 @@ describe('the step order', () => {
     expect(runnableIds(bothDone, 'migration')).toEqual(['shell']);
   });
 
-  test('waits for a step in review, because the next session starts from origin/main', () => {
-    const steps = [
-      applied(shipStep(run(pending('core')), 'pr', 'done')),
-      pending('shell'),
-    ];
+  test('waits for a running step, then starts once it ships its commit to origin/main', () => {
+    const running = run(pending('core'));
 
-    expect(runnableIds(steps, 'greenfield')).toEqual([]);
+    expect(runnableIds([running, pending('shell')], 'greenfield')).toEqual([]);
+    expect(
+      runnableIds(
+        [applied(shipStep(running, COMMIT, 'done')), pending('shell')],
+        'greenfield',
+      ),
+    ).toEqual(['shell']);
   });
 
   test('lets a skipped step unblock the steps that depend on it', () => {
@@ -261,15 +264,6 @@ describe('the step order', () => {
 describe('the periodic tick', () => {
   const all = interviews('greenfield');
 
-  test('watches a pull request in review whether or not auto-advance is on', () => {
-    const steps = [
-      applied(shipStep(run(pending('core')), PULL_REQUEST, '')),
-      pending('shell'),
-    ];
-
-    expect(isWatching(steps, all, 'greenfield', false)).toBe(true);
-  });
-
   test('watches a step that can start only with auto-advance on', () => {
     const steps = [pending('core'), pending('shell')];
 
@@ -292,7 +286,6 @@ describe('the status of a step', () => {
           'pending',
           'starting',
           'running',
-          'review',
           'complete',
           'skipped',
           'failed',
@@ -302,7 +295,6 @@ describe('the status of a step', () => {
       'The core step is pending',
       'The core step is starting',
       'The core step is running',
-      'The core step is in review',
       'The core step is complete',
       'The core step was skipped',
       'The core step failed',

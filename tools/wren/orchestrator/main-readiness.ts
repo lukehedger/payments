@@ -35,13 +35,13 @@ const outputProblems = async (
       );
       if (left.length > 0)
         return [`${output.path} still holds ${left.join(', ')}.`];
-      // A pull request may change an output in review, so only the version it replaced shows it never merged.
+      // A later commit may change an output, so only the version it replaced shows it never reached main.
       const written = recorded.find((row) => row.path === output.path);
-      const isUnmerged =
+      const isBeforeInterview =
         written?.baseSha256 !== undefined &&
         written.baseSha256 !== written.sha256 &&
         sha256(text) === written.baseSha256;
-      return isUnmerged
+      return isBeforeInterview
         ? [
             `${output.path} is still the version from before the ${id} interview.`,
           ]
@@ -90,10 +90,10 @@ export const readySteps = async (
   };
 };
 
-export const unmergedRefusal = (problems: readonly string[]): Result =>
+export const notOnMainRefusal = (problems: readonly string[]): Result =>
   refusal(
     [
-      'Each build session starts from origin/main, which is not ready. Merge the interview outputs first.',
+      'Each build session starts from origin/main, which is not ready. Push the interview outputs to main first.',
       ...[...new Set(problems)].map((problem) => `- ${problem}`),
     ].join('\n'),
   );

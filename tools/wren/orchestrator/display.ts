@@ -51,14 +51,11 @@ const stepCell = (step: StepRecord, snapshot: Snapshot): string => {
         ? 'ready'
         : 'pending';
     case 'starting':
+    case 'running':
     case 'complete':
     case 'skipped':
     case 'failed':
       return step.status;
-    case 'running':
-      return step.prior?.state === 'open' ? 'addressing review' : 'running';
-    case 'review':
-      return 'in review';
     default: {
       const unhandled: never = step;
       throw new Error(`Unhandled step ${String(unhandled)}`);
@@ -102,13 +99,8 @@ const interviewTable = (snapshot: Snapshot): string[] => [
 ];
 
 const stepDetail = (step: StepRecord, snapshot: Snapshot): string => {
-  if (step.status === 'review' && step.note !== undefined)
-    return `${step.pullRequest} The last session on its review stopped: ${step.note}`;
-  if (step.status === 'review' || step.status === 'complete')
-    return step.pullRequest;
+  if (step.status === 'complete') return step.commit;
   if (step.status === 'failed' || step.status === 'skipped') return step.reason;
-  if (step.status === 'running' && step.prior?.state === 'open')
-    return step.prior.pullRequest;
   if (step.status === 'pending') {
     const gate = stepGate(step.id, snapshot.interviews, snapshot.kind);
     return gate.outcome === 'refused' ? gate.reason : '';
@@ -142,7 +134,7 @@ const paneOf = (snapshot: Snapshot): string => {
           ? 'Auto-advance is on: each step starts once it can. `/build auto off` waits for `/build` instead.'
           : 'Run `/build` to start the ready steps. `/build auto on` starts each step once it can.',
         '',
-        '`/build retry <step>` runs a failed step again. `/build address <step>` answers the review on an open pull request. `/build redo <step>` refines a done step. `/build skip <step> <reason>` marks a step a person built. `/build merged <step>` completes a step whose merge the plugin cannot see.',
+        '`/build retry <step>` runs a failed step again. `/build redo <step>` refines a done step. `/build skip <step> <reason>` marks a step a person built.',
       ]
     : [
         '## Build',

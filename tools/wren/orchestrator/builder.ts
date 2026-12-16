@@ -27,7 +27,7 @@ const GOALS: Readonly<Record<StepId, (kind: ProjectKind) => string>> = {
     'Build the stack in infra/ and its constructs in packages/constructs/, following the AWS strategy in ARCHITECTURE.md and the Decisions section: one stack per account, every resource named by its role in the data flow and the same template in every account. Add a test for each construct and for the stack.',
   pipelines: (kind) =>
     [
-      'Build the GitHub Actions workflows that CONTRIBUTING.md describes: the checks on every pull request, the deployment of the stack in infra/ through each environment with its approvals, and the dependency updates.',
+      'Build the GitHub Actions workflows that CONTRIBUTING.md describes: the checks it names, the deployment of the stack in infra/ through each environment and any approvals or dependency updates it asks for.',
       ...(kind === 'migration'
         ? [
             'The workflows live in .github/workflows/ at the repository root and carry the app directory as a prefix, as the existing CI workflow does. Each runs from the app directory and triggers only on changes inside it.',
@@ -46,8 +46,9 @@ const GOALS: Readonly<Record<StepId, (kind: ProjectKind) => string>> = {
 export const BUILDER_DUTIES = [
   'You are a wren session that runs one step of the build plan. Claude Code started you in your own worktree from origin/main.',
   'Read CLAUDE.md, ARCHITECTURE.md and DOMAIN.md before you change anything, plus CONTRIBUTING.md once it exists. Stay inside your step.',
-  'Run bun install, then bun verify, and fix what it reports. Commit on the worktree branch, push it and open a pull request with auto-merge enabled, as .claude/commands/ship.md describes. When your brief names a pull request to revise, push to its branch instead and open none.',
-  `Then call ${TOOLS.report} with your step, the outcome "shipped", the pull request URL and a summary of two sentences or fewer.`,
+  'Run bun install, then bun verify, and fix what it reports. Commit on the worktree branch, then run git fetch origin main and git rebase origin/main. If the rebase brought in changes, run bun verify again.',
+  'Push straight to main with git push origin HEAD:main. Never open a pull request and never force-push. If the push is rejected because main moved, fetch, rebase, verify and push again.',
+  `Then call ${TOOLS.report} with your step, the outcome "shipped", the full SHA of the commit you pushed (git rev-parse HEAD) and a summary of two sentences or fewer.`,
   `If you cannot finish, call ${TOOLS.report} with the outcome "blocked" and the reason. Never end without a report.`,
 ].join('\n');
 
@@ -55,16 +56,16 @@ const ticketLine = (step: StepRecord): readonly string[] =>
   step.ticket === undefined
     ? []
     : [
-        `Reference the ticket ${step.ticket} in the pull request, as the tickets skill describes.`,
+        `Reference the ticket ${step.ticket} in the commit message, as the tickets skill describes.`,
       ];
 
 /** A redo starts from origin/main, which already holds the work it refines. */
 const refineLine = (prior: Prior | undefined): readonly string[] =>
-  prior?.state === 'merged'
-    ? [
-        `This step ran before and merged ${prior.pullRequest}${prior.summary === '' ? '.' : `: ${prior.summary}`} Its code is on origin/main. Read it and the changes since, then change what this attempt needs rather than building the step again.`,
-      ]
-    : [];
+  prior === undefined
+    ? []
+    : [
+        `This step ran before and pushed ${prior.commit}${prior.summary === '' ? '.' : `: ${prior.summary}`} Its code is on origin/main. Read it and the changes since, then change what this attempt needs rather than building the step again.`,
+      ];
 
 export const builderPrompt = (step: StepRecord, kind: ProjectKind): string =>
   [
@@ -73,31 +74,4 @@ export const builderPrompt = (step: StepRecord, kind: ProjectKind): string =>
     ...refineLine(step.status === 'pending' ? step.prior : undefined),
     ...ticketLine(step),
     `Report with ${TOOLS.report} and step "${step.id}" when you are done.`,
-  ].join('\n\n');
-
-/** The branch a revision pushes to, and the remote that holds it: origin, or a fork's URL. */
-export type HeadBranch = { readonly branch: string; readonly remote: string };
-
-/** A fork may refuse the push, so the session knows what a refusal means. */
-const forkLine = (head: HeadBranch): readonly string[] =>
-  head.remote === 'origin'
-    ? []
-    : [
-        `The branch lives in the fork ${head.remote}. If the fork refuses the push, it may not allow edits from maintainers: report "blocked" with that reason.`,
-      ];
-
-/** The brief for a session that addresses the review feedback on a step's open pull request. */
-export const revisionPrompt = (
-  step: StepRecord,
-  pullRequest: string,
-  head: HeadBranch,
-): string =>
-  [
-    `Step: ${step.id} (${STEPS[step.id].title}), attempt ${step.attempt}: address the review feedback on ${pullRequest}.`,
-    `Claude Code started you from origin/main. Work on the pull request's branch instead: run git fetch ${head.remote} ${head.branch}, then git switch --detach FETCH_HEAD. Another worktree may hold the branch, so never check it out by name.`,
-    `Read every review comment and conversation comment: gh pr view ${pullRequest} --comments, and gh api for the inline comments on the pull request. Address each one, or reply with the reason you did not.`,
-    `Run bun install, then bun verify, and fix what it reports. Commit and push to the same branch with git push ${head.remote} HEAD:${head.branch}. Never open a new pull request.`,
-    ...forkLine(head),
-    ...ticketLine(step),
-    `Then call ${TOOLS.report} with step "${step.id}", the outcome "shipped", the pull request ${pullRequest} and a summary of two sentences or fewer. If you cannot finish, report "blocked" with the reason. The pull request stays in review either way.`,
   ].join('\n\n');

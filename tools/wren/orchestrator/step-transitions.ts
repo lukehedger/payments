@@ -45,59 +45,13 @@ export const claimStep = (
       })
     : refuse(step, 'start');
 
-/** Reserves a step in review for a session that addresses the feedback on its pull request. */
-export const addressStep = (
-  step: StepRecord,
-  claimId: string,
-  claimedAt: string,
-): Outcome<StepRecord> =>
-  step.status === 'review'
-    ? applied({
-        ...base(step),
-        status: 'starting',
-        claimId,
-        claimedAt,
-        prior: {
-          pullRequest: step.pullRequest,
-          summary: step.summary,
-          state: 'open',
-        },
-      })
-    : refuse(step, 'address review feedback');
-
-/**
- * The state a step returns to when its session stops before it ships: review for an open pull request, with the
- * reason the session stopped when it gave one, else `otherwise`.
- */
-const backFromSession = (
-  step: StepRecord,
-  prior: Prior | undefined,
-  otherwise: StepRecord,
-  note?: string,
-): StepRecord =>
-  prior?.state === 'open'
-    ? {
-        ...base(step),
-        status: 'review',
-        pullRequest: prior.pullRequest,
-        summary: prior.summary,
-        ...(note === undefined ? {} : { note }),
-      }
-    : otherwise;
-
 /** Gives back a claim whose session never started, such as a denied spawn or a claim older than its lease. */
 export const releaseStep = (
   step: StepRecord,
   claimId: string,
 ): Outcome<StepRecord> =>
   step.status === 'starting' && step.claimId === claimId
-    ? applied(
-        backFromSession(step, step.prior, {
-          ...base(step),
-          status: 'pending',
-          ...withPrior(step.prior?.state === 'merged' ? step.prior : undefined),
-        }),
-      )
+    ? applied({ ...base(step), status: 'pending', ...withPrior(step.prior) })
     : refuse(step, 'release that claim');
 
 export const startStep = (
@@ -119,51 +73,31 @@ export const startStep = (
         }
       : refuse(step, 'start');
 
+/** Completes a running step once its session has pushed its commit to origin/main. */
 export const shipStep = (
   step: StepRecord,
-  pullRequest: string,
+  commit: string,
   summary: string,
-): Outcome<StepRecord> => {
-  if (step.status !== 'running') return refuse(step, 'report a pull request');
-  if (step.prior?.state === 'open' && step.prior.pullRequest !== pullRequest) {
-    return {
-      outcome: 'refused',
-      reason: `This session revises ${step.prior.pullRequest}. Push to its branch and report that pull request.`,
-    };
-  }
-  return applied({ ...base(step), status: 'review', pullRequest, summary });
-};
+): Outcome<StepRecord> =>
+  step.status === 'running'
+    ? applied({ ...base(step), status: 'complete', commit, summary })
+    : refuse(step, 'report a commit');
 
-/**
- * A session that stops without a pull request, or ends before it reports, fails its step. A session that revises an
- * open pull request leaves it in review instead, because the pull request still stands.
- */
+/** A session that stops without a commit on origin/main, or ends before it reports, fails its step. */
 export const failStep = (
   step: StepRecord,
   reason: string,
-): Outcome<StepRecord> => {
-  const failed: StepRecord = { ...base(step), status: 'failed', reason };
-  if (step.status === 'running')
-    return applied(backFromSession(step, step.prior, failed, reason));
-  return step.status === 'review' ? applied(failed) : refuse(step, 'fail');
-};
-
-export const mergeStep = (step: StepRecord): Outcome<StepRecord> =>
-  step.status === 'review'
-    ? applied({
-        ...base(step),
-        status: 'complete',
-        pullRequest: step.pullRequest,
-        summary: step.summary,
-      })
-    : refuse(step, 'complete');
+): Outcome<StepRecord> =>
+  step.status === 'running'
+    ? applied({ ...base(step), status: 'failed', reason })
+    : refuse(step, 'fail');
 
 export const retryStep = (step: StepRecord): Outcome<StepRecord> =>
   step.status === 'failed'
     ? applied({ ...base(step), attempt: step.attempt + 1, status: 'pending' })
     : refuse(step, 'run again');
 
-/** Runs a done step again from origin/main, with the pull request it merged as the work to refine. */
+/** Runs a done step again from origin/main, with the commit it pushed as the work to refine. */
 export const redoStep = (step: StepRecord): Outcome<StepRecord> => {
   if (!isDone(step)) return refuse(step, 'run again from origin/main');
   return applied({
@@ -172,11 +106,7 @@ export const redoStep = (step: StepRecord): Outcome<StepRecord> => {
     status: 'pending',
     ...withPrior(
       step.status === 'complete'
-        ? {
-            pullRequest: step.pullRequest,
-            summary: step.summary,
-            state: 'merged',
-          }
+        ? { commit: step.commit, summary: step.summary }
         : undefined,
     ),
   });
@@ -187,9 +117,7 @@ export const skipStep = (
   step: StepRecord,
   reason: string,
 ): Outcome<StepRecord> =>
-  step.status === 'pending' ||
-  step.status === 'failed' ||
-  step.status === 'review'
+  step.status === 'pending' || step.status === 'failed'
     ? applied({ ...base(step), status: 'skipped', reason })
     : refuse(step, 'skip');
 

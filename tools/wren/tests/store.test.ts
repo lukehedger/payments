@@ -177,12 +177,9 @@ describe('the store', () => {
     store.close();
   });
 
-  test('keeps a claim and the pull request a step builds on', () => {
+  test('keeps a claim and the commit a step refines', () => {
     const store = openStore(':memory:', now);
-    const prior = {
-      pullRequest: 'https://github.com/org/repo/pull/1',
-      summary: 'Built.',
-    };
+    const prior = { commit: 'a'.repeat(40), summary: 'Built.' };
     store.startBuild(['core', 'shell', 'infra']);
     store.writeStep({
       id: 'core',
@@ -190,13 +187,12 @@ describe('the store', () => {
       status: 'starting',
       claimId: 'claim-1',
       claimedAt: now(),
-      prior: { ...prior, state: 'open' },
+      prior,
     });
     store.writeStep({
       id: 'shell',
       attempt: 2,
       status: 'pending',
-      prior: { ...prior, state: 'merged' },
     });
     store.writeStep({
       id: 'infra',
@@ -212,13 +208,12 @@ describe('the store', () => {
         status: 'starting',
         claimId: 'claim-1',
         claimedAt: now(),
-        prior: { ...prior, state: 'open' },
+        prior,
       },
       {
         id: 'shell',
         attempt: 2,
         status: 'pending',
-        prior: { ...prior, state: 'merged' },
       },
       { id: 'infra', attempt: 1, status: 'skipped', reason: 'Built by hand.' },
     ]);

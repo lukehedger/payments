@@ -25,7 +25,7 @@ const INTERVIEW_USAGE =
   'Usage: /interview <start|resume|pause|redo> <domain|architecture|ticketing|sdlc|migration>';
 
 const BUILD_ARGUMENTS =
-  '[start | retry <step> | address <step> | redo <step> | skip <step> <reason> | merged <step> | auto <on|off>]';
+  '[start | retry <step> | redo <step> | skip <step> <reason> | auto <on|off>]';
 
 const BUILD_USAGE = `Usage: /build ${BUILD_ARGUMENTS}`;
 
@@ -89,13 +89,13 @@ const TOOLS: readonly ToolSpec[] = [
   {
     name: 'build_report',
     description:
-      'Reports the end of an arca build step: "shipped" with the pull request URL, or "blocked" with the reason.',
+      'Reports the end of an arca build step: "shipped" with the SHA of the commit pushed to main, or "blocked" with the reason.',
     inputSchema: {
       type: 'object',
       properties: {
         step: text('The step id'),
         outcome: { type: 'string', enum: ['shipped', 'blocked'] },
-        pullRequest: text('The pull request URL, when shipped'),
+        commit: text('The full SHA of the commit pushed to main, when shipped'),
         summary: text('Two sentences or fewer on what the step built'),
         reason: text('Why the step cannot finish, when blocked'),
       },
@@ -196,9 +196,7 @@ const buildRequest = (args: string): BuildRequest | undefined => {
     case 'skip':
       return { action: 'build.skip', body: { step, reason: rest.join(' ') } };
     case 'retry':
-    case 'address':
     case 'redo':
-    case 'merged':
       return { action: `build.${action}`, body: { step } };
     default:
       return undefined;
@@ -340,7 +338,7 @@ export const registerOrchestrator = (on: On): void => {
     return toolAnswer(
       await callArcaWith($, 'build.report', {
         step: input.step,
-        report: pick(input, ['outcome', 'pullRequest', 'summary', 'reason']),
+        report: pick(input, ['outcome', 'commit', 'summary', 'reason']),
       }),
     );
   }).catch(toolFailure);

@@ -5,12 +5,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { z } from 'zod';
 import { hasBlocks } from '../orchestrator/blocks.ts';
 import {
   type BuildDeps,
   continueBuild,
-  type PullRequestView,
   recordTicket,
   runBuild,
   showDisplay,
@@ -19,8 +17,6 @@ import {
   watchesBuild,
 } from '../orchestrator/build-commands.ts';
 import {
-  address,
-  confirmMerge,
   redo,
   retry,
   setAutoAdvance,
@@ -46,7 +42,7 @@ import { PROJECT_KIND } from '../orchestrator/project.ts';
 import { refusal, type Result } from '../orchestrator/result.ts';
 import {
   type ParsedRequest,
-  PULL_REQUEST_URL,
+  COMMIT_SHA,
   RPC_REQUEST_SCHEMA,
   type RpcResponse,
 } from '../orchestrator/rpc.ts';
@@ -124,32 +120,6 @@ const stateBlocksOnMain = async (): Promise<readonly string[]> => {
   return blocks.flat();
 };
 
-const PULL_REQUEST_STATES = {
-  OPEN: 'open',
-  MERGED: 'merged',
-  CLOSED: 'closed',
-} as const;
-
-const pullRequestViewSchema = z.object({
-  state: z.enum(['OPEN', 'MERGED', 'CLOSED']),
-  headRefName: z.string(),
-  isCrossRepository: z.boolean(),
-  // A fork that was deleted leaves no head repository.
-  headRepository: z
-    .object({ nameWithOwner: z.string().regex(/^[\w.-]+\/[\w.-]+$/u) })
-    .nullable(),
-});
-
-/** Where git fetches the head branch and pushes to: origin, or the fork on the pull request's host. */
-const remoteOf = (
-  url: string,
-  view: z.infer<typeof pullRequestViewSchema>,
-): string | undefined => {
-  if (!view.isCrossRepository) return 'origin';
-  if (view.headRepository === null) return undefined;
-  return `https://${new URL(url).host}/${view.headRepository.nameWithOwner}.git`;
-};
-
 const parseJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
@@ -158,33 +128,14 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-/** Only a pull request URL reaches gh, after `--`, so no value reads as an option. */
-const viewPullRequest = async (
-  url: string,
-): Promise<PullRequestView | undefined> => {
-  if (!PULL_REQUEST_URL.test(url)) return undefined;
-  const viewed = run(
-    [
-      'gh',
-      'pr',
-      'view',
-      '--json',
-      'state,headRefName,isCrossRepository,headRepository',
-      '--',
-      url,
-    ],
+/** Only a full SHA reaches git, so no value reads as an option. */
+const isOnMain = async (commit: string): Promise<boolean> =>
+  COMMIT_SHA.test(commit) &&
+  (await fetchMain()) &&
+  run(
+    ['git', 'merge-base', '--is-ancestor', commit, 'origin/main'],
     PROJECT_ROOT,
-  );
-  if (viewed.exitCode !== 0) return undefined;
-  const parsed = pullRequestViewSchema.safeParse(parseJson(viewed.stdout));
-  if (!parsed.success) return undefined;
-  const remote = remoteOf(url, parsed.data);
-  return {
-    state: PULL_REQUEST_STATES[parsed.data.state],
-    branch: parsed.data.headRefName,
-    ...(remote === undefined ? {} : { remote }),
-  };
-};
+  ).exitCode === 0;
 
 type Deps = InterviewDeps & BuildDeps;
 
@@ -224,21 +175,17 @@ const perform = (
     case 'build.release':
       return releaseClaims(deps.store, request.claims, request.reason);
     case 'build.report':
-      return recordReport(deps.store, request.step, request.report);
+      return recordReport(deps, request.step, request.report);
     case 'build.ended':
       return recordSessionEnd(deps.store, request.agentId);
     case 'build.reconcile':
       return reconcile(deps, request.liveAgentIds);
-    case 'build.merged':
-      return confirmMerge(deps, request.step);
     case 'build.retry':
       return retry(deps, request.step);
     case 'build.redo':
       return redo(deps, request.step);
     case 'build.skip':
       return skip(deps, request.step, request.reason);
-    case 'build.address':
-      return address(deps, request.step);
     case 'build.auto':
       return setAutoAdvance(deps, request.isOn);
     case 'build.ticket':
@@ -264,7 +211,7 @@ const depsFor = (store: Store): Deps => ({
   fetchMain,
   readMain: (path: string) => readMainAt(PROJECT_ROOT, path),
   stateBlocksOnMain,
-  viewPullRequest,
+  isOnMain,
   newClaimId: randomUUID,
   now: () => new Date().toISOString(),
 });

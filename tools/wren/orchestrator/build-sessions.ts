@@ -4,7 +4,7 @@ import {
   saveStep,
   withStep,
 } from './build-commands.ts';
-import { ok, type Result } from './result.ts';
+import { ok, type Result, refusal } from './result.ts';
 // The commands that build sessions and the mod report through: a session bound, a claim given back, a report, an end.
 import {
   failStep,
@@ -59,31 +59,41 @@ export const releaseClaims = (
 export type Report =
   | {
       readonly outcome: 'shipped';
-      readonly pullRequest: string;
+      readonly commit: string;
       readonly summary: string;
     }
   | { readonly outcome: 'blocked'; readonly reason: string };
 
-export const recordReport = (
-  store: Store,
+/** A shipped report completes its step only once origin/main holds the commit, so a later step builds on it. */
+export const recordReport = async (
+  deps: Pick<BuildDeps, 'store' | 'isOnMain'>,
   id: StepId,
   report: Report,
-): Result =>
-  withStep(store, id, (step) =>
-    report.outcome === 'shipped'
-      ? saveStep(
-          store,
-          shipStep(step, report.pullRequest, report.summary),
-          'shipped',
-          report.pullRequest,
-        )
-      : saveStep(
-          store,
-          failStep(step, report.reason),
-          'blocked',
-          report.reason,
-        ),
+): Promise<Result> => {
+  if (report.outcome === 'blocked') {
+    return withStep(deps.store, id, (step) =>
+      saveStep(
+        deps.store,
+        failStep(step, report.reason),
+        'blocked',
+        report.reason,
+      ),
+    );
+  }
+  if (!(await deps.isOnMain(report.commit))) {
+    return refusal(
+      `origin/main does not hold ${report.commit}. Push it with git push origin HEAD:main, then report again.`,
+    );
+  }
+  return withStep(deps.store, id, (step) =>
+    saveStep(
+      deps.store,
+      shipStep(step, report.commit, report.summary),
+      'shipped',
+      report.commit,
+    ),
   );
+};
 
 /** A session that ends while its step still runs never reported, so the step fails. */
 export const recordSessionEnd = (store: Store, agentId: string): Result =>

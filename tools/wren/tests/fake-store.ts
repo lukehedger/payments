@@ -1,8 +1,5 @@
 // The orchestrator's dependencies for the command tests, over an in-memory store.
-import type {
-  BuildDeps,
-  PullRequestState,
-} from '../orchestrator/build-commands.ts';
+import type { BuildDeps } from '../orchestrator/build-commands.ts';
 import type { InterviewDeps } from '../orchestrator/interview-commands.ts';
 import { openStore } from '../orchestrator/store.ts';
 import type { ProjectKind, StateMode } from '../orchestrator/vocabulary.ts';
@@ -15,9 +12,8 @@ export type Fakes = InterviewDeps &
     readonly checks: string[];
     /** The checks that fail, named as in `checks`. */
     readonly failingChecks: Set<string>;
-    readonly pullRequests: Map<string, PullRequestState>;
-    /** The remote of each pull request not opened from origin: a fork's URL, or undefined for a deleted fork. */
-    readonly forks: Map<string, string | undefined>;
+    /** The commits on origin/main. */
+    readonly commits: Set<string>;
     /** The files on origin/main, relative to the project root. */
     readonly main: Map<string, string>;
     readonly stateBlocks: string[];
@@ -34,8 +30,7 @@ export const createFakes = (kind: ProjectKind): Fakes => {
   const appliedModes: StateMode[] = [];
   const checks: string[] = [];
   const failingChecks = new Set<string>();
-  const pullRequests = new Map<string, PullRequestState>();
-  const forks = new Map<string, string | undefined>();
+  const commits = new Set<string>();
   const main = new Map<string, string>();
   const stateBlocks: string[] = [];
   const origin = { isReachable: true };
@@ -48,8 +43,7 @@ export const createFakes = (kind: ProjectKind): Fakes => {
     appliedModes,
     checks,
     failingChecks,
-    pullRequests,
-    forks,
+    commits,
     main,
     stateBlocks,
     origin,
@@ -72,16 +66,7 @@ export const createFakes = (kind: ProjectKind): Fakes => {
     fetchMain: async () => origin.isReachable,
     readMain: async (path) => main.get(path),
     stateBlocksOnMain: async () => stateBlocks,
-    viewPullRequest: async (url) => {
-      const state = pullRequests.get(url);
-      if (state === undefined) return undefined;
-      const remote = forks.has(url) ? forks.get(url) : 'origin';
-      return {
-        state,
-        branch: 'step-branch',
-        ...(remote === undefined ? {} : { remote }),
-      };
-    },
+    isOnMain: async (commit) => origin.isReachable && commits.has(commit),
     newClaimId: () => {
       claims += 1;
       return `claim-${claims}`;

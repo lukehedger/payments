@@ -15,29 +15,19 @@ export const stepRowSchema = z.object({
   agent_id: optional,
   claim_id: optional,
   claimed_at: optional,
-  pull_request: optional,
+  commit_sha: optional,
   summary: optional,
-  prior_state: z
-    .enum(['merged', 'open'])
-    .nullable()
-    .transform((value) => value ?? undefined),
   reason: optional,
   ticket: optional,
 });
 
 type StepRow = z.infer<typeof stepRowSchema>;
 
-/** The pull request a pending, starting or running step builds on, kept in the columns a review uses. */
+/** The commit a pending, starting or running step refines, kept in the columns a complete step uses. */
 const priorOf = (row: StepRow): { readonly prior?: Prior } =>
-  row.prior_state === undefined || row.pull_request === undefined
+  row.commit_sha === undefined
     ? {}
-    : {
-        prior: {
-          pullRequest: row.pull_request,
-          summary: row.summary ?? '',
-          state: row.prior_state,
-        },
-      };
+    : { prior: { commit: row.commit_sha, summary: row.summary ?? '' } };
 
 export const stepFromRow = (row: StepRow): StepRecord => {
   const common = {
@@ -68,19 +58,11 @@ export const stepFromRow = (row: StepRow): StepRecord => {
         agentId: row.agent_id ?? missing('agent_id'),
         ...priorOf(row),
       };
-    case 'review':
-      return {
-        ...common,
-        status: 'review',
-        pullRequest: row.pull_request ?? missing('pull_request'),
-        summary: row.summary ?? '',
-        ...(row.reason === undefined ? {} : { note: row.reason }),
-      };
     case 'complete':
       return {
         ...common,
         status: 'complete',
-        pullRequest: row.pull_request ?? missing('pull_request'),
+        commit: row.commit_sha ?? missing('commit_sha'),
         summary: row.summary ?? '',
       };
     case 'skipped':
@@ -97,10 +79,8 @@ export const stepFromRow = (row: StepRow): StepRecord => {
   }
 };
 
-const pullRequestOf = (
-  step: StepRecord,
-): { readonly pullRequest: string; readonly summary: string } | undefined => {
-  if (step.status === 'review' || step.status === 'complete') return step;
+const commitOf = (step: StepRecord): Prior | undefined => {
+  if (step.status === 'complete') return step;
   if (
     step.status === 'pending' ||
     step.status === 'starting' ||
@@ -114,18 +94,8 @@ export const columnsOf = (step: StepRecord) => ({
   agentId: step.status === 'running' ? step.agentId : null,
   claimId: step.status === 'starting' ? step.claimId : null,
   claimedAt: step.status === 'starting' ? step.claimedAt : null,
-  pullRequest: pullRequestOf(step)?.pullRequest ?? null,
-  summary: pullRequestOf(step)?.summary ?? null,
-  priorState:
-    step.status === 'pending' ||
-    step.status === 'starting' ||
-    step.status === 'running'
-      ? (step.prior?.state ?? null)
-      : null,
+  commit: commitOf(step)?.commit ?? null,
+  summary: commitOf(step)?.summary ?? null,
   reason:
-    step.status === 'failed' || step.status === 'skipped'
-      ? step.reason
-      : step.status === 'review'
-        ? (step.note ?? null)
-        : null,
+    step.status === 'failed' || step.status === 'skipped' ? step.reason : null,
 });

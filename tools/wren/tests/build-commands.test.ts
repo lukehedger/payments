@@ -23,7 +23,7 @@ import {
 import { answeredRecord } from './answers.ts';
 import { createFakes, type Fakes } from './fake-store.ts';
 
-const PULL_REQUEST = 'https://github.com/org/repo/pull/1';
+const COMMIT = 'a'.repeat(40);
 
 const completeInterview = (
   fakes: Fakes,
@@ -104,7 +104,7 @@ describe('starting the build', () => {
 
     expect((await startBuild(fakes)).text).toBe(
       [
-        'Each build session starts from origin/main, which is not ready. Merge the interview outputs first.',
+        'Each build session starts from origin/main, which is not ready. Push the interview outputs to main first.',
         '- DOMAIN.md is missing.',
         '- ARCHITECTURE.md still holds <!-- The architecture interview writes this section. -->.',
       ].join('\n'),
@@ -183,13 +183,19 @@ describe('a running build', () => {
     return { fakes, first: await runBuild(fakes) };
   };
 
-  const ship = (fakes: Fakes, first: Result): void => {
+  /** Runs the first claim and reports its commit, which `isPushed` puts on origin/main first. */
+  const ship = (
+    fakes: Fakes,
+    first: Result,
+    isPushed = true,
+  ): Promise<Result> => {
     const [claim] = first.claims ?? [];
     if (claim === undefined) throw new Error('Nothing was claimed.');
     markStarted(fakes.store, claim.step, claim.claimId, 'agent-1');
-    recordReport(fakes.store, claim.step, {
+    if (isPushed) fakes.commits.add(COMMIT);
+    return recordReport(fakes, claim.step, {
       outcome: 'shipped',
-      pullRequest: PULL_REQUEST,
+      commit: COMMIT,
       summary: 'Built.',
     });
   };
@@ -215,46 +221,43 @@ describe('a running build', () => {
     );
   });
 
-  test('marks the next step ready once a pull request merges, and claims it on /build', async () => {
+  test('completes a step once its commit is on origin/main, and claims the next on /build', async () => {
     const { fakes, first } = await started();
-    ship(fakes, first);
 
-    expect(watchesBuild(fakes)).toBe(true);
-    expect(await tickBuild(fakes)).toEqual({ exitCode: 0, text: '' });
-    fakes.pullRequests.set(PULL_REQUEST, 'merged');
-    expect(await tickBuild(fakes)).toEqual({
+    expect(await ship(fakes, first)).toEqual({
       exitCode: 0,
-      text: 'The core step is complete.\nReady to start: shell. Run /build to start them.',
+      text: 'The core step is complete.',
     });
     expect(showDisplay(fakes).band).toBe(
       'arca build 1/4 · core complete · shell ready · infra pending · pipelines pending',
     );
+    expect(showDisplay(fakes).pane).toContain(`| ${COMMIT} |`);
     expect(watchesBuild(fakes)).toBe(false);
+    expect(await tickBuild(fakes)).toEqual({ exitCode: 0, text: '' });
     expect(claimed(await continueBuild(fakes))).toEqual(['shell']);
+  });
+
+  test('refuses a shipped report whose commit is not on origin/main, and keeps the step running', async () => {
+    const { fakes, first } = await started();
+
+    expect(await ship(fakes, first, false)).toEqual({
+      exitCode: 1,
+      text: `origin/main does not hold ${COMMIT}. Push it with git push origin HEAD:main, then report again.`,
+    });
+    expect(showDisplay(fakes).band).toContain('core running');
   });
 
   test('claims the next step from the tick with auto-advance on', async () => {
     const { fakes, first } = await started();
-    ship(fakes, first);
     await setAutoAdvance(fakes, true);
-    fakes.pullRequests.set(PULL_REQUEST, 'merged');
+    await ship(fakes, first);
 
+    expect(watchesBuild(fakes)).toBe(true);
     const ticked = await tickBuild(fakes);
 
-    expect(ticked.text).toBe('The core step is complete.');
     expect(claimed(ticked)).toEqual(['shell']);
     expect(showDisplay(fakes).band).toBe(
       'arca build 1/4 auto · core complete · shell starting · infra pending · pipelines pending',
-    );
-  });
-
-  test('fails a step whose pull request closed', async () => {
-    const { fakes, first } = await started();
-    ship(fakes, first);
-    fakes.pullRequests.set(PULL_REQUEST, 'closed');
-
-    expect((await continueBuild(fakes)).text).toBe(
-      'The core step failed.\nNo step can start yet.',
     );
   });
 
@@ -267,7 +270,7 @@ describe('a running build', () => {
     expect(await tickBuild(fakes)).toEqual({ exitCode: 0, text: '' });
   });
 
-  test('holds pipelines until sdlc completes and merges to origin/main', async () => {
+  test('holds pipelines until sdlc completes and reaches origin/main', async () => {
     const fakes = createFakes('greenfield');
     completeInterview(fakes, 'greenfield', 'domain');
     completeInterview(fakes, 'greenfield', 'architecture');
@@ -277,7 +280,7 @@ describe('a running build', () => {
         id,
         attempt: 1,
         status: 'complete',
-        pullRequest: PULL_REQUEST,
+        commit: COMMIT,
         summary: 'Done.',
       });
     }

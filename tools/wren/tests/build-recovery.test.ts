@@ -6,8 +6,6 @@ import {
 } from '../orchestrator/build-commands.ts';
 import { requiredInterviews } from '../orchestrator/build-plan.ts';
 import {
-  address,
-  confirmMerge,
   redo,
   retry,
   setAutoAdvance,
@@ -20,11 +18,11 @@ import {
 } from '../orchestrator/build-sessions.ts';
 import { INTERVIEWS } from '../orchestrator/interviews/index.ts';
 import type { Result } from '../orchestrator/result.ts';
-import { INTERVIEW_IDS, type StepId } from '../orchestrator/vocabulary.ts';
+import { INTERVIEW_IDS } from '../orchestrator/vocabulary.ts';
 import { answeredRecord } from './answers.ts';
 import { createFakes, type Fakes } from './fake-store.ts';
 
-const PULL_REQUEST = 'https://github.com/org/repo/pull/1';
+const COMMIT = 'a'.repeat(40);
 
 const claimed = (result: Result): readonly string[] =>
   (result.claims ?? []).map((claim) => claim.step);
@@ -41,20 +39,22 @@ const started = async (): Promise<{ fakes: Fakes; first: Result }> => {
   return { fakes, first: await runBuild(fakes) };
 };
 
-/** Runs a claimed step's session to its pull request. */
-const ship = (fakes: Fakes, claimResult: Result, agentId = 'agent-1'): void => {
+/** Runs a claimed step's session until its commit is on origin/main. */
+const ship = (
+  fakes: Fakes,
+  claimResult: Result,
+  agentId = 'agent-1',
+): Promise<Result> => {
   const [claim] = claimResult.claims ?? [];
   if (claim === undefined) throw new Error('Nothing was claimed.');
   markStarted(fakes.store, claim.step, claim.claimId, agentId);
-  recordReport(fakes.store, claim.step, {
+  fakes.commits.add(COMMIT);
+  return recordReport(fakes, claim.step, {
     outcome: 'shipped',
-    pullRequest: PULL_REQUEST,
+    commit: COMMIT,
     summary: 'Built.',
   });
 };
-
-const statusOf = (fakes: Fakes, id: StepId) =>
-  fakes.store.readSteps().find((step) => step.id === id)?.status;
 
 describe('recovering a step', () => {
   test('runs a failed step again on a retry', async () => {
@@ -67,16 +67,6 @@ describe('recovering a step', () => {
     expect(claimed(await retry(fakes, 'core'))).toEqual(['core']);
   });
 
-  test('completes a step the user confirms merged and claims the next one', async () => {
-    const { fakes, first } = await started();
-    ship(fakes, first);
-
-    const merged = await confirmMerge(fakes, 'core');
-
-    expect(merged.text).toBe('The core step is complete.');
-    expect(claimed(merged)).toEqual(['shell']);
-  });
-
   test('skips a step a person built, so the next one starts', async () => {
     const { fakes, first } = await started();
     const [claim] = first.claims ?? [];
@@ -86,7 +76,7 @@ describe('recovering a step', () => {
       'The core step is starting, so it cannot skip.',
     );
     markStarted(fakes.store, 'core', claim.claimId, 'agent-1');
-    recordReport(fakes.store, 'core', { outcome: 'blocked', reason: 'Stuck.' });
+    await recordReport(fakes, 'core', { outcome: 'blocked', reason: 'Stuck.' });
     const skipped = await skip(fakes, 'core', 'Built by hand.');
 
     expect(skipped.text).toBe('The core step was skipped.');
@@ -98,114 +88,20 @@ describe('recovering a step', () => {
 
   test('redoes a complete step from origin/main and names the steps built on it', async () => {
     const { fakes, first } = await started();
-    ship(fakes, first);
-    const merged = await confirmMerge(fakes, 'core');
-    ship(fakes, merged, 'agent-2');
+    await ship(fakes, first);
+    await ship(fakes, await runBuild(fakes), 'agent-2');
 
     const redone = await redo(fakes, 'core');
 
     expect(redone.text).toBe(
-      'The core step is pending. These steps already built on it: shell (review). Run /build redo for each one the change reaches.',
+      'The core step is pending. These steps already built on it: shell (complete). Run /build redo for each one the change reaches.',
     );
-    expect(claimed(redone)).toEqual(['core']);
+    expect(claimed(redone)).toEqual(['core', 'infra']);
     expect(redone.claims?.[0]?.prompt).toContain(
-      `This step ran before and merged ${PULL_REQUEST}: Built.`,
+      `This step ran before and pushed ${COMMIT}: Built.`,
     );
     expect((await redo(fakes, 'pipelines')).text).toBe(
       'The pipelines step is pending, so it cannot run again from origin/main.',
-    );
-  });
-});
-
-describe('addressing review feedback', () => {
-  test('claims a step in review for a session on its pull request branch', async () => {
-    const { fakes, first } = await started();
-    ship(fakes, first);
-    fakes.pullRequests.set(PULL_REQUEST, 'open');
-
-    const addressed = await address(fakes, 'core');
-    const [claim] = addressed.claims ?? [];
-
-    expect(claim?.prompt).toContain('git fetch origin step-branch');
-    expect(claim?.prompt).not.toContain('fork');
-    expect(claim?.prompt).toContain(
-      `address the review feedback on ${PULL_REQUEST}`,
-    );
-    expect(statusOf(fakes, 'core')).toBe('starting');
-    if (claim === undefined) throw new Error('core was not claimed.');
-
-    markStarted(fakes.store, 'core', claim.claimId, 'agent-2');
-    expect(showDisplay(fakes).band).toContain('core addressing review');
-    recordReport(fakes.store, 'core', {
-      outcome: 'blocked',
-      reason: 'Unclear.',
-    });
-    expect(statusOf(fakes, 'core')).toBe('review');
-    expect(showDisplay(fakes).pane).toContain(
-      `${PULL_REQUEST} The last session on its review stopped: Unclear.`,
-    );
-  });
-
-  test('drops the reason a review session stopped once another session takes the review', async () => {
-    const { fakes, first } = await started();
-    ship(fakes, first);
-    fakes.pullRequests.set(PULL_REQUEST, 'open');
-    const [blocked] = (await address(fakes, 'core')).claims ?? [];
-    if (blocked === undefined) throw new Error('core was not claimed.');
-    markStarted(fakes.store, 'core', blocked.claimId, 'agent-2');
-    recordSessionEnd(fakes.store, 'agent-2');
-    expect(showDisplay(fakes).pane).toContain(
-      'stopped: The session ended without a report.',
-    );
-
-    const [again] = (await address(fakes, 'core')).claims ?? [];
-    if (again === undefined) throw new Error('core was not claimed again.');
-    markStarted(fakes.store, 'core', again.claimId, 'agent-3');
-    recordReport(fakes.store, 'core', {
-      outcome: 'shipped',
-      pullRequest: PULL_REQUEST,
-      summary: 'Addressed.',
-    });
-
-    expect(showDisplay(fakes).pane).not.toContain('stopped:');
-  });
-
-  test('fetches and pushes the branch of a pull request from a fork through the fork', async () => {
-    const fork = 'https://github.com/someone/repo.git';
-    const { fakes, first } = await started();
-    ship(fakes, first);
-    fakes.pullRequests.set(PULL_REQUEST, 'open');
-    fakes.forks.set(PULL_REQUEST, fork);
-
-    const [claim] = (await address(fakes, 'core')).claims ?? [];
-
-    expect(claim?.prompt).toContain(`git fetch ${fork} step-branch`);
-    expect(claim?.prompt).toContain(`git push ${fork} HEAD:step-branch`);
-    expect(claim?.prompt).toContain('allow edits from maintainers');
-  });
-
-  test('refuses a pull request whose fork is gone', async () => {
-    const { fakes, first } = await started();
-    ship(fakes, first);
-    fakes.pullRequests.set(PULL_REQUEST, 'open');
-    fakes.forks.set(PULL_REQUEST, undefined);
-
-    expect((await address(fakes, 'core')).text).toBe(
-      `${PULL_REQUEST} comes from a fork that no longer exists, so no session can push to its branch.`,
-    );
-    expect(statusOf(fakes, 'core')).toBe('review');
-  });
-
-  test('refuses a step with no open pull request', async () => {
-    const { fakes, first } = await started();
-
-    expect((await address(fakes, 'core')).text).toBe(
-      'The core step is starting. Only a step in review has a pull request to address.',
-    );
-    ship(fakes, first);
-    fakes.pullRequests.set(PULL_REQUEST, 'merged');
-    expect((await address(fakes, 'core')).text).toBe(
-      `${PULL_REQUEST} is merged. Run /build to sync it.`,
     );
   });
 });

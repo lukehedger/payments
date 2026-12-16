@@ -70,7 +70,7 @@ describe('a build session', () => {
     const { fakes, claim } = await claimedCore();
     markStarted(fakes.store, 'core', claim.claimId, 'agent-1');
 
-    recordReport(fakes.store, 'core', { outcome: 'blocked', reason: 'Stuck.' });
+    await recordReport(fakes, 'core', { outcome: 'blocked', reason: 'Stuck.' });
 
     expect(core(fakes)).toMatchObject({ status: 'failed', reason: 'Stuck.' });
   });

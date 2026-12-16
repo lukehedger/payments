@@ -18,15 +18,14 @@ const filled = (name: string) =>
     .string({ error: `${name} is required.` })
     .refine((value) => value.trim() !== '', `${name} is required.`);
 
-/** A pull request on GitHub or GitHub Enterprise, which `gh pr view` takes as its only argument. */
-export const PULL_REQUEST_URL =
-  /^https:\/\/[a-z0-9.-]+(?::\d+)?\/[\w.-]+\/[\w.-]+\/pull\/\d+$/iu;
+/** A full commit SHA, which reaches git only as an argument to check main for. */
+export const COMMIT_SHA = /^[0-9a-f]{40}$/u;
 
-const pullRequest = z
-  .string({ error: 'The pull request URL is required.' })
+const commit = z
+  .string({ error: 'The commit is required.' })
   .regex(
-    PULL_REQUEST_URL,
-    'The pull request must be its URL, such as https://github.com/org/repo/pull/1.',
+    COMMIT_SHA,
+    'The commit must be its full 40-character SHA, from git rev-parse HEAD.',
   );
 
 const claimRef = z.object({ step, claimId: filled('The claim id') });
@@ -36,7 +35,7 @@ const report = z.discriminatedUnion(
   [
     z.object({
       outcome: z.literal('shipped'),
-      pullRequest,
+      commit,
       summary: z.string().default(''),
     }),
     z.object({ outcome: z.literal('blocked'), reason: filled('The reason') }),
@@ -77,11 +76,9 @@ export const RPC_REQUEST_SCHEMA = z.discriminatedUnion(
     request('build.report', { step, report }),
     request('build.ended', { agentId: filled('The agent id') }),
     request('build.reconcile', { liveAgentIds: z.array(z.string()) }),
-    request('build.merged', { step }),
     request('build.retry', { step }),
     request('build.redo', { step }),
     request('build.skip', { step, reason: filled('The reason') }),
-    request('build.address', { step }),
     request('build.auto', { isOn: z.boolean() }),
     request('build.ticket', { step, ticket: filled('The ticket') }),
   ],
@@ -106,7 +103,7 @@ export type RpcResponse = {
   readonly isOk: boolean;
   readonly text: string;
   readonly display: Display;
-  /** Whether the periodic tick has a pull request to sync or, with auto-advance on, a step to start. */
+  /** Whether the periodic tick has work: with auto-advance on, a step to start. */
   readonly isWatching: boolean;
   readonly claims: readonly Claim[];
   readonly brief?: string;

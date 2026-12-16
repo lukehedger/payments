@@ -166,7 +166,7 @@ export function runAndSpawn(
   });
 }
 
-/** The periodic tick runs no process unless the last answer named work for it, such as a pull request in review. */
+/** The periodic tick runs no process unless the last answer named work for it, such as a step auto-advance can start. */
 export async function tickBuild(
   $: EngineInterface,
   builder: string,

@@ -2,10 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { type StepRecord } from '../orchestrator/build-plan.ts';
 import type { Outcome } from '../orchestrator/interview.ts';
 import {
-  addressStep,
   claimStep,
   failStep,
-  mergeStep,
   redoStep,
   releaseStep,
   retryStep,
@@ -17,7 +15,7 @@ import type { StepId } from '../orchestrator/vocabulary.ts';
 
 const AT = '2026-01-01T00:00:00.000Z';
 
-const PULL_REQUEST = 'https://github.com/org/repo/pull/1';
+const COMMIT = 'a'.repeat(40);
 
 const applied = (outcome: Outcome<StepRecord>): StepRecord => {
   if (outcome.outcome === 'refused') throw new Error(outcome.reason);
@@ -34,7 +32,7 @@ const complete = (id: StepId): StepRecord => ({
   id,
   attempt: 1,
   status: 'complete',
-  pullRequest: PULL_REQUEST,
+  commit: COMMIT,
   summary: '',
 });
 
@@ -44,16 +42,14 @@ const run = (step: StepRecord, agentId = 'agent-1'): StepRecord =>
   );
 
 describe('a step', () => {
-  test('is claimed, runs, ships, merges and completes', () => {
-    const review = applied(
-      shipStep(run(pending('core')), PULL_REQUEST, 'Built the core.'),
-    );
-
-    expect(applied(mergeStep(review))).toEqual({
+  test('is claimed, runs and completes when it ships its commit', () => {
+    expect(
+      applied(shipStep(run(pending('core')), COMMIT, 'Built the core.')),
+    ).toEqual({
       id: 'core',
       attempt: 1,
       status: 'complete',
-      pullRequest: PULL_REQUEST,
+      commit: COMMIT,
       summary: 'Built the core.',
     });
   });
@@ -84,19 +80,15 @@ describe('a step', () => {
     });
   });
 
-  test('runs again after it completes, with the pull request it merged as the work to refine', () => {
-    const merged = applied(
-      mergeStep(
-        applied(shipStep(run(pending('core')), PULL_REQUEST, 'Built.')),
-      ),
-    );
-    const redone = applied(redoStep(merged));
+  test('runs again after it completes, with the commit it pushed as the work to refine', () => {
+    const shipped = applied(shipStep(run(pending('core')), COMMIT, 'Built.'));
+    const redone = applied(redoStep(shipped));
 
     expect(redone).toEqual({
       id: 'core',
       attempt: 2,
       status: 'pending',
-      prior: { pullRequest: PULL_REQUEST, summary: 'Built.', state: 'merged' },
+      prior: { commit: COMMIT, summary: 'Built.' },
     });
     const released = applied(
       releaseStep(applied(claimStep(redone, 'claim-2', AT)), 'claim-2'),
@@ -104,53 +96,31 @@ describe('a step', () => {
     expect(released).toEqual(redone);
   });
 
-  test('addresses review feedback on its open pull request and stays in review', () => {
-    const review = applied(
-      shipStep(run(pending('core')), PULL_REQUEST, 'Built.'),
-    );
-    const addressing = applied(
-      startStep(
-        applied(addressStep(review, 'claim-2', AT)),
-        'claim-2',
-        'agent-2',
-      ),
-    );
+  test('runs again after a skip with no commit to refine', () => {
+    const skipped = applied(skipStep(pending('core'), 'Built by hand.'));
 
-    expect(
-      shipStep(addressing, 'https://github.com/org/repo/pull/2', ''),
-    ).toEqual({
-      outcome: 'refused',
-      reason: `This session revises ${PULL_REQUEST}. Push to its branch and report that pull request.`,
-    });
-    expect(applied(failStep(addressing, 'Blocked.'))).toEqual({
+    expect(applied(redoStep(skipped))).toEqual({
       id: 'core',
-      attempt: 1,
-      status: 'review',
-      pullRequest: PULL_REQUEST,
-      summary: 'Built.',
-      note: 'Blocked.',
-    });
-    expect(
-      applied(
-        releaseStep(applied(addressStep(review, 'claim-3', AT)), 'claim-3'),
-      ),
-    ).toEqual(review);
-    expect(
-      applied(shipStep(addressing, PULL_REQUEST, 'Addressed.')),
-    ).toMatchObject({
-      status: 'review',
-      summary: 'Addressed.',
+      attempt: 2,
+      status: 'pending',
     });
   });
 
-  test('skips from pending, failed or review, and never while a session owns it', () => {
+  test('skips from pending or failed, and never while a session owns it', () => {
     expect(applied(skipStep(pending('core'), 'Built by hand.'))).toEqual({
       id: 'core',
       attempt: 1,
       status: 'skipped',
       reason: 'Built by hand.',
     });
+    const failed = applied(failStep(run(pending('core')), 'Blocked.'));
+    expect(applied(skipStep(failed, 'Built by hand.'))).toMatchObject({
+      status: 'skipped',
+    });
     expect(skipStep(run(pending('core')), 'Built by hand.').outcome).toBe(
+      'refused',
+    );
+    expect(skipStep(complete('core'), 'Built by hand.').outcome).toBe(
       'refused',
     );
   });
@@ -162,9 +132,10 @@ describe('a step', () => {
     expect(startStep(pending('core'), 'claim-1', 'agent-1').outcome).toBe(
       'refused',
     );
-    expect(shipStep(pending('core'), 'pr', '').outcome).toBe('refused');
+    expect(shipStep(pending('core'), COMMIT, '').outcome).toBe('refused');
+    expect(shipStep(complete('core'), COMMIT, '').outcome).toBe('refused');
+    expect(failStep(complete('core'), 'Late.').outcome).toBe('refused');
     expect(retryStep(pending('core')).outcome).toBe('refused');
     expect(redoStep(pending('core')).outcome).toBe('refused');
-    expect(addressStep(pending('core'), 'claim-1', AT).outcome).toBe('refused');
   });
 });

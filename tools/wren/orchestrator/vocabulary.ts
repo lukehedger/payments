@@ -30,15 +30,14 @@ export const STEP_IDS = [
 export type StepId = (typeof STEP_IDS)[number];
 
 /**
- * A step waits in `pending`, is claimed for one session in `starting`, runs as a wren session in `running`,
- * waits for its pull request to merge in `review` and ends in `complete`, or in `skipped` when a person built it.
- * A `failed` step runs again on a retry.
+ * A step waits in `pending`, is claimed for one session in `starting`, runs as a wren session in `running` and ends
+ * in `complete` once its commit is on origin/main, or in `skipped` when a person built it. A `failed` step runs again
+ * on a retry.
  */
 export const STEP_STATUSES = [
   'pending',
   'starting',
   'running',
-  'review',
   'complete',
   'skipped',
   'failed',

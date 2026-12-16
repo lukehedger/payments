@@ -13,7 +13,7 @@ const claimed = await claimRunnable({
   fetchMain: () => Bun.sleep(100).then(() => true),
   readMain: async () => 'Written.',
   stateBlocksOnMain: async () => [],
-  viewPullRequest: async () => undefined,
+  isOnMain: async () => false,
   newClaimId: randomUUID,
   now: () => new Date().toISOString(),
 });

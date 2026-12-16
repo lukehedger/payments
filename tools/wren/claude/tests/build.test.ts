@@ -121,14 +121,14 @@ describe('the build in the mod', () => {
     await $.command.run(typed('build', ''));
     await $.command.run(typed('build', 'skip core Built by hand.'));
     await $.command.run(typed('build', 'auto on'));
-    await $.command.run(typed('build', 'address shell'));
+    await $.command.run(typed('build', 'redo shell'));
     const refused = await $.command.run(typed('build', 'auto maybe'));
 
     expect(calls.slice(1)).toEqual([
       { action: 'build.continue' },
       { action: 'build.skip', step: 'core', reason: 'Built by hand.' },
       { action: 'build.auto', isOn: true },
-      { action: 'build.address', step: 'shell' },
+      { action: 'build.redo', step: 'shell' },
     ]);
     expect(refused.text).toContain('Usage: /build');
   });
@@ -140,7 +140,7 @@ describe('the build in the mod', () => {
       tool: 'mcp__wren__build_report',
       step: 'core',
       outcome: 'shipped',
-      pullRequest: 'https://github.com/org/repo/pull/1',
+      commit: 'a'.repeat(40),
       summary: 'Built.',
     });
 
@@ -149,7 +149,7 @@ describe('the build in the mod', () => {
       step: 'core',
       report: {
         outcome: 'shipped',
-        pullRequest: 'https://github.com/org/repo/pull/1',
+        commit: 'a'.repeat(40),
         summary: 'Built.',
       },
     });
@@ -232,7 +232,7 @@ describe('the build in the mod', () => {
     expect(actions(calls)).toEqual(['build.reconcile']);
   });
 
-  test('ticks once the build watches a pull request, and toasts what changed', async ($, on) => {
+  test('ticks once the build has work, and toasts what it answers', async ($, on) => {
     const toasts: string[] = [];
     on('ui.toast', (_$, e) => {
       toasts.push(e.text);

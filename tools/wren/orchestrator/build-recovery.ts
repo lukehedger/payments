@@ -4,18 +4,11 @@ import {
   withClaims,
   withStep,
 } from './build-commands.ts';
-// The build commands a person runs when a step needs more than the plan's happy path: a merge the plugin cannot see,
-// a retry, a redo, a step built by hand, review feedback and the choice to start steps without `/build`.
-import { downstreamOf, STEPS, stepState } from './build-plan.ts';
-import { revisionPrompt } from './builder.ts';
+// The build commands a person runs when a step needs more than the plan's happy path: a retry, a redo, a step built
+// by hand and the choice to start steps without `/build`.
+import { downstreamOf } from './build-plan.ts';
 import { ok, type Result, refusal } from './result.ts';
-import {
-  addressStep,
-  mergeStep,
-  redoStep,
-  retryStep,
-  skipStep,
-} from './step-transitions.ts';
+import { redoStep, retryStep, skipStep } from './step-transitions.ts';
 import type { StepId } from './vocabulary.ts';
 
 /** Applies a step change, then claims the steps it let start. */
@@ -24,14 +17,6 @@ const thenClaim = (
   changed: Result,
 ): Promise<Result> | Result =>
   changed.exitCode === 0 ? withClaims(deps, changed.text) : changed;
-
-export const confirmMerge = (deps: BuildDeps, id: StepId) =>
-  thenClaim(
-    deps,
-    withStep(deps.store, id, (step) =>
-      saveStep(deps.store, mergeStep(step), 'merged', 'confirmed by the user'),
-    ),
-  );
 
 export const retry = (deps: BuildDeps, id: StepId) =>
   thenClaim(
@@ -61,7 +46,7 @@ const downstreamNote = (deps: BuildDeps, id: StepId): string => {
     : ` These steps already built on it: ${built.join(', ')}. Run /build redo for each one the change reaches.`;
 };
 
-/** Runs a complete or skipped step again from origin/main, as work that refines what merged. */
+/** Runs a complete or skipped step again from origin/main, as work that refines what it pushed. */
 export const redo = (deps: BuildDeps, id: StepId) =>
   thenClaim(
     deps,
@@ -86,54 +71,6 @@ export const skip = (deps: BuildDeps, id: StepId, reason: string) =>
       saveStep(deps.store, skipStep(step, reason), 'skipped', reason),
     ),
   );
-
-/** Claims a step in review for a session that addresses the feedback on its open pull request. */
-export const address = async (deps: BuildDeps, id: StepId): Promise<Result> => {
-  const step = deps.store.readSteps().find((candidate) => candidate.id === id);
-  if (step === undefined)
-    return refusal(`The build plan has no ${id} step. Run /build start first.`);
-  if (step.status !== 'review') {
-    return refusal(
-      `${stepState(step)}. Only a step in review has a pull request to address.`,
-    );
-  }
-  const view = await deps.viewPullRequest(step.pullRequest);
-  if (view === undefined)
-    return refusal(`gh could not read ${step.pullRequest}.`);
-  if (view.state !== 'open') {
-    return refusal(
-      `${step.pullRequest} is ${view.state}. Run /build to sync it.`,
-    );
-  }
-  if (view.remote === undefined) {
-    return refusal(
-      `${step.pullRequest} comes from a fork that no longer exists, so no session can push to its branch.`,
-    );
-  }
-  const claimId = deps.newClaimId();
-  const claimed = withStep(deps.store, id, (current) =>
-    saveStep(
-      deps.store,
-      addressStep(current, claimId, deps.now()),
-      'addressing',
-      step.pullRequest,
-    ),
-  );
-  if (claimed.exitCode !== 0) return claimed;
-  return ok('', {
-    claims: [
-      {
-        step: id,
-        claimId,
-        description: `Address review on ${STEPS[id].title.toLowerCase()}`,
-        prompt: revisionPrompt(step, step.pullRequest, {
-          branch: view.branch,
-          remote: view.remote,
-        }),
-      },
-    ],
-  });
-};
 
 /** Starts each step once it can, from the periodic tick, or waits for `/build`. */
 export const setAutoAdvance = (

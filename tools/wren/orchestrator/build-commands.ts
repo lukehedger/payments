@@ -16,34 +16,17 @@ import type { Outcome } from './interview.ts';
 import {
   type MainDeps,
   readySteps,
-  unmergedRefusal,
+  notOnMainRefusal,
 } from './main-readiness.ts';
 import { ok, type Result, refusal } from './result.ts';
 import type { Claim } from './rpc.ts';
-import {
-  claimStep,
-  failStep,
-  mergeStep,
-  releaseStep,
-  ticketStep,
-} from './step-transitions.ts';
+import { claimStep, releaseStep, ticketStep } from './step-transitions.ts';
 import type { Store } from './store.ts';
 import type { StepId } from './vocabulary.ts';
 
-export type PullRequestState = 'open' | 'merged' | 'closed';
-
-export type PullRequestView = {
-  readonly state: PullRequestState;
-  /** The head branch, which a session that addresses review feedback pushes to. */
-  readonly branch: string;
-  /** What git fetches the branch from and pushes it to: origin, or a fork's URL. Absent when the fork is gone. */
-  readonly remote?: string;
-};
-
 export type BuildDeps = MainDeps & {
-  readonly viewPullRequest: (
-    url: string,
-  ) => Promise<PullRequestView | undefined>;
+  /** Fetches origin/main, and answers whether it holds the commit. */
+  readonly isOnMain: (commit: string) => Promise<boolean>;
   readonly newClaimId: () => string;
   /** The time as an ISO string, which dates each claim. */
   readonly now: () => string;
@@ -173,7 +156,7 @@ export const claimRunnable = async (deps: BuildDeps): Promise<Result> => {
     deps,
     candidates.map((step) => step.id),
   );
-  if (ready.length === 0) return unmergedRefusal(problems);
+  if (ready.length === 0) return notOnMainRefusal(problems);
   const claims = claimSteps(deps, ready);
   return claims.length === 0
     ? ok('No step can start yet.')
@@ -217,7 +200,7 @@ export const startBuild = async (deps: BuildDeps): Promise<Result> => {
       'The build starts from origin/main, and fetching it failed.',
     );
   const { ready, problems } = await readySteps(deps, gate.value);
-  if (ready.length === 0) return unmergedRefusal(problems);
+  if (ready.length === 0) return notOnMainRefusal(problems);
   const plan = planFor(deps.kind);
   deps.store.startBuild(plan);
   deps.store.log({
@@ -239,68 +222,15 @@ export const runBuild = (deps: BuildDeps): Promise<Result> | Result => {
   return withClaims(deps, 'The build runs its steps.');
 };
 
-/** Completes each step whose pull request merged and fails each one whose pull request closed, and names each change. */
-const syncChanges = async (deps: BuildDeps): Promise<readonly string[]> => {
-  const reviews = deps.store
-    .readSteps()
-    .filter((step) => step.status === 'review');
-  const changes: string[] = [];
-  for (const step of reviews) {
-    if (step.status !== 'review') continue;
-    const view = await deps.viewPullRequest(step.pullRequest);
-    if (view?.state === 'merged') {
-      changes.push(
-        withStep(deps.store, step.id, (current) =>
-          saveStep(deps.store, mergeStep(current), 'merged', step.pullRequest),
-        ).text,
-      );
-    }
-    if (view?.state === 'closed') {
-      changes.push(
-        withStep(deps.store, step.id, (current) =>
-          saveStep(
-            deps.store,
-            failStep(current, `${step.pullRequest} closed without merging.`),
-            'closed',
-            step.pullRequest,
-          ),
-        ).text,
-      );
-    }
-  }
-  return changes;
-};
+/** What `/build` does: claims the steps that can start. */
+export const continueBuild = (deps: BuildDeps): Promise<Result> =>
+  withClaims(deps, '');
 
-/** What `/build` does: syncs the pull requests in review, then claims the steps that can start. */
-export const continueBuild = async (deps: BuildDeps): Promise<Result> => {
-  const changes = await syncChanges(deps);
-  return withClaims(
-    deps,
-    changes.length === 0 ? 'No pull request changed.' : lines(...changes),
-  );
-};
-
-/**
- * What the periodic tick does: syncs the pull requests in review and, with auto-advance on, claims the steps that can
- * start. With it off, it names the steps a merge made ready. It answers nothing when nothing changed.
- */
+/** What the periodic tick does: with auto-advance on, claims the steps that can start. */
 export const tickBuild = async (deps: BuildDeps): Promise<Result> => {
-  if (!deps.store.isBuildArmed()) return ok('');
-  const changes = await syncChanges(deps);
-  if (deps.store.isAutoAdvance()) {
-    const claimed = await claimRunnable(deps);
-    return ok(lines(...changes), { claims: claimed.claims ?? [] });
-  }
-  const ready = runnableSteps(
-    deps.store.readSteps(),
-    readInterviews(deps.store),
-    deps.kind,
-  );
-  const readiness =
-    changes.length === 0 || ready.length === 0
-      ? ''
-      : `Ready to start: ${ready.map((step) => step.id).join(', ')}. Run /build to start them.`;
-  return ok(lines(...changes, readiness));
+  if (!deps.store.isBuildArmed() || !deps.store.isAutoAdvance()) return ok('');
+  const claimed = await claimRunnable(deps);
+  return ok('', { claims: claimed.claims ?? [] });
 };
 
 export const recordTicket = (
