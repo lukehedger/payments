@@ -1,4 +1,3 @@
-// if: event-sourcing
 export type StoredEvent<Event> = {
   readonly sequence: number;
   readonly recordedAt: string;
@@ -74,4 +73,3 @@ export const createInMemoryEventLog = <Event>(
 
   return { read, append };
 };
-// end

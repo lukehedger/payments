@@ -1,5 +1,3 @@
-// if: event-sourcing
-
 import type { EventLog, StoredEvent } from '@payments/store';
 
 export type Decision<Event, Rejection> =
@@ -93,4 +91,3 @@ export const createEventSourcedGate = <State, Command, Event, Rejection>(
 
   return { apply, load };
 };
-// end

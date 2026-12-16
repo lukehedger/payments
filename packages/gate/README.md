@@ -10,11 +10,7 @@ Each call returns one of these outcomes. Nothing is thrown except store failures
 - `rejected` - the core refused the command. Carries the core's rejection as it was returned.
 - `conflict` - another write landed between the read and the write, so nothing was persisted. The caller may retry, which decides again on fresh state.
 
-<!-- if: event-sourcing -->
-
 - `replayed` - the stream already holds the idempotency key, so nothing was appended. Carries the current state.
-
-<!-- end -->
 
 Bind the gate once per entity, such as in `order.ts`. The binding is what the shell's handlers call. It exposes two methods:
 
@@ -25,22 +21,11 @@ The binding is also where the shell adds a fact to the command, before the gate 
 
 ## Public API
 
-<!-- if: event-sourcing -->
-
 - `createEventSourcedGate({ eventLog, initialState, decide, evolve })` - returns `apply({ streamId, command, idempotencyKey })` and `load(streamId)`. State is the replay of every event through `evolve` from `initialState`. `load` returns `undefined` for an empty stream.
 - `Decision<Event, Rejection>` - what `decide` returns: `{ outcome: 'approved', events }` or `{ outcome: 'rejected', rejection }`.
 - `EventSourcedCommand`, `EventSourcedResult`, `EventSourcedGate`, `EventSourcedGateDeps` - the types around them.
 
 `apply` projects the new state before it appends the events. An event that fails a core assertion in `evolve` throws there, so the stream never holds it.
-<!-- if: crud -->
-
-- `createRecordGate({ recordStore, decide })` - returns `apply({ id, command })` and `load(id)`. `decide` receives `undefined` when no record exists. The write is conditional on the status and version that were read.
-- `Transition<State, Rejection>` - what `decide` returns: `{ outcome: 'approved', state }` or `{ outcome: 'rejected', rejection }`.
-- `RecordCommand`, `RecordResult`, `RecordGate`, `RecordGateDeps` - the types around them.
-
-<!-- end -->
-
-<!-- if: event-sourcing -->
 
 ## Example
 
@@ -69,5 +54,3 @@ if (result.outcome === 'conflict') {
   );
 }
 ```
-
-<!-- end -->

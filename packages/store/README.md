@@ -12,21 +12,9 @@ Every implementation passes the same contract suite in `tests/contract/`. The in
 
 ## Public API
 
-<!-- if: event-sourcing -->
-
 - `EventLog<Event>` - `read(streamId)` returns the stream and its version. `append(streamId, { expectedVersion, idempotencyKey, events })` appends only when the stream is still at `expectedVersion`.
 - `createInMemoryEventLog(deps)` - the contract in memory.
 - `EventStream`, `StoredEvent`, `Append`, `AppendResult` - the types around them.
-
-<!-- if: crud -->
-
-- `RecordStore<Value>` - `read(id)` returns the record and its version. `write(id, value, expected)` writes only when the record still has the expected status and version. An `expected` of `undefined` creates the record and fails if it exists.
-- `createInMemoryRecordStore(deps)` - the contract in memory.
-- `StoredRecord`, `ExpectedRecord`, `WriteResult`, `StatusRecord` - the types around them.
-
-<!-- end -->
-
-<!-- if: event-sourcing -->
 
 ## Example
 
@@ -44,5 +32,3 @@ const result = await eventLog.append('order-1', {
   events: [{ type: 'order_placed' }],
 });
 ```
-
-<!-- end -->

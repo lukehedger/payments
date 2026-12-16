@@ -55,13 +55,7 @@ The core validates every state transition with a pure function. Only the core en
 
 The gate in `packages/gate/` runs every state change in three steps. It loads the current state from the store. It passes the state and the command to the core, which returns a decision. It persists an approved decision with a conditional write and returns a rejection unchanged. The binding of the gate for each entity, such as `packages/gate/order.ts`, raises a rejection as a `DecisionRejectedError` and a lost race as a `ConflictError`. The core never calls the store or performs any other I/O. Persistence sits behind the store interface in `packages/store/`. Every store implementation passes one contract suite, which includes two concurrent writes at the same version.
 
-<!-- if: event-sourcing -->
-
 State is an append-only stream of immutable events. Current state is a projection of those events and is never stored or mutated in place. Append-only removes write conflicts, gives a complete audit trail and makes commands idempotent. The gate projects the new events through `evolve` before it appends them, so an event that fails a core assertion never reaches the stream.
-<!-- if: crud -->
-
-State is a record guarded by a state machine. Every write is a transition the core has approved, applied with a conditional write on the current status and version. The core builds the next state and asserts on it before the gate writes it, so a state that fails a core assertion never reaches the store.
-<!-- end -->
 
 ### Reads go through the gate
 
@@ -196,7 +190,109 @@ Common changes are additive and touch a small, predictable set of places. A chan
 
 The architecture interview records the decisions this project made within the rules above: its synchronous operations, its asynchronous flows, its callers, its accounts, its AWS services, its service levels and its data retention.
 
-<!-- The architecture interview writes this section. -->
+### State mode
+
+The core keeps each payment as an append-only stream of events. Finance and audit need the full history of every authorisation, capture and refund. The stream gives that history without a second store.
+
+### Synchronous operations
+
+The REST API answers these operations synchronously:
+
+| Operation                        | Route                                |
+| -------------------------------- | ------------------------------------ |
+| Initiate a payment               | `POST /payments`                     |
+| Request a capture                | `POST /payments/{paymentId}/capture` |
+| Cancel a payment                 | `POST /payments/{paymentId}/cancel`  |
+| Request a refund                 | `POST /payments/{paymentId}/refunds` |
+| Read a payment                   | `GET /payments/{paymentId}`          |
+| List the payments of an order    | `GET /payments?orderId={orderId}`    |
+| Receive an acquirer notification | `POST /acquirer/notifications`       |
+
+A command answers `202` with the new status once the gate has persisted the decision. Initiation also returns the payment id and, for a bank transfer, the transfer reference. No answer waits on the acquirer. The call to the acquirer runs asynchronously after the decision.
+
+The notification endpoint turns each acquirer notification into a command and persists the decision. It then answers `200`, so the acquirer stops retrying.
+
+### Asynchronous flows
+
+One DynamoDB Stream consumer on the payments table reacts to every appended event. It starts a durable function for each effect:
+
+| Event                                     | Durable function                                         |
+| ----------------------------------------- | -------------------------------------------------------- |
+| `payment_initiated` for a card            | Requests the authorisation from the acquirer             |
+| `capture_requested`                       | Requests the capture from the acquirer                   |
+| `payment_cancelled` on an authorised card | Voids the authorisation at the acquirer                  |
+| `refund_requested`                        | Requests the refund from the acquirer                    |
+| `payment_initiated`                       | Waits until the expiry time, then sends `expire_payment` |
+
+Each durable function passes the payment id or the refund id to the acquirer as its idempotency key. A retry therefore never authorises, captures or refunds twice. The function sends the result back through the gate as a command, such as `confirm_capture` or `fail_capture`. The decider rejects `expire_payment` when the payment has already moved on, so the expiry timer needs no cancellation.
+
+Acquirer notifications arrive on the notification endpoint. They carry authorisation results, settlements, bank transfer funds and refund results. Each one becomes a command on the same path as every other write.
+
+The same stream consumer publishes each payment event to the order and finance services.
+
+### Callers
+
+- **Order service** - calls every command and read.
+- **Finance service** - calls the reads only.
+- **Acquirer** - calls the notification endpoint only.
+
+The order and finance services authenticate with IAM (SigV4). API Gateway IAM authorisation admits the roles that the API resource policy names in their accounts.
+
+A Lambda request authoriser guards the notification endpoint. It verifies the HMAC signature of each notification with the shared secret in Secrets Manager. It rejects an unsigned or wrongly signed notification.
+
+The storefront never calls Payments. It tokenises the card with the client SDK of the acquirer and passes the card token to the order service. No card number reaches Payments.
+
+### Accounts
+
+| Environment | Account               | Region    |
+| ----------- | --------------------- | --------- |
+| Development | `payments-dev`        | eu-west-2 |
+| Staging     | `payments-staging`    | eu-west-2 |
+| Production  | `payments-production` | eu-west-2 |
+
+Each account holds one stack. The account ids live in the configuration of the CDK app, never in a stack or resource name. The system runs in one region. Point-in-time recovery and a redeploy cover recovery.
+
+### AWS services
+
+The stack adds three services beyond API Gateway, Lambda with durable functions and the DynamoDB table:
+
+- **DynamoDB Stream** - every event lands in the payments table. One subscription therefore starts every effect and every publish, with no call at each write site.
+- **EventBridge bus** - the order and finance services sit in other accounts behind their own trust boundary. They need a versioned contract for payment events.
+- **Secrets Manager** - holds the API key of the acquirer and the HMAC secret for notifications.
+
+The system rejects these services:
+
+- **SQS** - the event stream is the durable second copy of each effect. Durable functions retry the call.
+- **S3** - the acquirer reports each settlement as a notification, never as a file.
+- **A customer-managed KMS key** - Payments stores no card data. The default DynamoDB encryption meets the requirement.
+
+### Service levels
+
+| Measure                                           | Target                    |
+| ------------------------------------------------- | ------------------------- |
+| Payments a month                                  | About 500,000             |
+| Peak initiations                                  | 50 a second, during sales |
+| API latency, p99, without the acquirer            | Under 300 ms              |
+| Notification endpoint latency, p99                | Under 1 second            |
+| Delay from a decision to its acquirer call, p99   | Under 2 seconds           |
+| Availability of the API and notification endpoint | 99.95% a month            |
+| Acknowledged writes lost                          | None                      |
+| Recovery time                                     | Under 1 hour              |
+
+The notification target sits below the acquirer timeout, so the acquirer never retries a notification that succeeded.
+
+### Data retention
+
+| Data                       | Kept for                     |
+| -------------------------- | ---------------------------- |
+| Payment events and context | 7 years after the last event |
+| Idempotency records        | 24 hours                     |
+| Lambda logs                | 30 days                      |
+| Point-in-time recovery     | 35 days                      |
+
+HMRC rules require finance to keep payment records for 6 years. The extra year covers audits. A DynamoDB TTL deletes each record when its period ends.
+
+Payments never stores a card number, an expiry date or a security code. It holds the card token of the acquirer, the order id and the amounts. It holds no customer PII, so no deletion request applies to it.
 
 ## Anti-patterns
 

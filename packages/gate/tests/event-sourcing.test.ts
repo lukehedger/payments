@@ -1,5 +1,3 @@
-// if: event-sourcing
-
 import { describe, expect, test } from 'bun:test';
 import { createInMemoryEventLog, type EventLog } from '@payments/store';
 import {
@@ -177,4 +175,3 @@ describe('event-sourced gate', () => {
     expect(await createGate(eventLog).load('counter-1')).toBeUndefined();
   });
 });
-// end

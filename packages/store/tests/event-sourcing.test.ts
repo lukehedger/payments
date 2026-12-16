@@ -1,5 +1,3 @@
-// if: event-sourcing
-
 import { describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { createInMemoryEventLog } from '../index.ts';
@@ -48,4 +46,3 @@ describe('in-memory event log', () => {
     expect(await log.read('counter-1')).toEqual({ version: 0, events: [] });
   });
 });
-// end

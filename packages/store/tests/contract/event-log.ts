@@ -1,5 +1,3 @@
-// if: event-sourcing
-
 import { describe, expect, test } from 'bun:test';
 import type { EventLog } from '../../index.ts';
 
@@ -120,4 +118,3 @@ export const describeEventLogContract = (
     });
   });
 };
-// end
