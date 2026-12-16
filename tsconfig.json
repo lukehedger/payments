@@ -17,6 +17,12 @@
     "verbatimModuleSyntax": true,
     "types": ["bun"]
   },
-  "include": ["core/**/*.ts", "packages/**/*.ts", "tools/**/*.ts"],
+  "include": [
+    "api/**/*.ts",
+    "async/**/*.ts",
+    "core/**/*.ts",
+    "packages/**/*.ts",
+    "tools/**/*.ts"
+  ],
   "exclude": ["**/.stryker-tmp/**", "tools/wren/claude/**"]
 }

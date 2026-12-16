@@ -5,6 +5,7 @@ export {
   isAssertionFailure,
 } from './classify-error.ts';
 export {
+  AuthenticationError,
   ConflictError,
   DecisionRejectedError,
   IntegrationError,

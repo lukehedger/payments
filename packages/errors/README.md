@@ -5,6 +5,7 @@ One error class per kind of failure and the one place that classifies them. This
 ## Public API
 
 - `ValidationError(issues)` - an input failed its schema. Takes Zod issues as they are and keeps them on the error for telemetry. Never return them to a caller, because they tell the caller the expected input format.
+- `AuthenticationError(message)` - the request did not prove its sender, such as an acquirer notification with a wrong signature.
 - `NotFoundError(message)` - the requested entity does not exist.
 - `ConflictError(message)` - another write changed the state after the gate read it, so nothing was persisted. The caller may retry.
 - `DecisionRejectedError(code, message)` - the core rejected the command. The code is the invariant the command would break.

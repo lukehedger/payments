@@ -1,0 +1,21 @@
+{
+  "name": "@payments/async",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:unit": "bun test"
+  },
+  "dependencies": {
+    "@aws/durable-execution-sdk-js": "catalog:",
+    "@payments/acquirer": "workspace:*",
+    "@payments/effects": "workspace:*",
+    "@payments/errors": "workspace:*",
+    "@payments/gate": "workspace:*",
+    "@payments/schema": "workspace:*",
+    "@payments/telemetry": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "catalog:"
+  }
+}

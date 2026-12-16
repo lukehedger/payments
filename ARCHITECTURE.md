@@ -47,7 +47,7 @@ Wrap every handler with `instrument` from the telemetry package. It writes the o
 
 Handlers export `makeHandler(deps)` so tests inject inline fakes. A handler that is hard to fake has absorbed logic from a lower layer.
 
-The first handler in a new directory, such as `api/` or `async/`, brings a layer rule in `.oxlintrc.json`. The rule lets a handler import only the schema, the gate, the telemetry and the errors packages. [docs/fitness-functions.md](docs/fitness-functions.md) says how to add it.
+The first handler in a new directory, such as `api/` or `async/`, brings a layer rule in `.oxlintrc.json`. The rule lets a handler import only the schema, the gate, the telemetry and the errors packages, plus the adapter packages its effects need: `packages/acquirer/` for the acquirer and `packages/effects/` for durable function starts and published events. An adapter keeps the SDK call out of the handler and knows nothing of the core. [docs/fitness-functions.md](docs/fitness-functions.md) says how to add it.
 
 ### State changes go through the core
 
@@ -146,7 +146,7 @@ Any other async mechanism (SQS queue, S3 trigger, DynamoDB Stream consumer, Even
 ## Codebase structure
 
 - `core/` - the functional core: state, transitions and domain rules
-- `packages/` - the boundary around the core: schema, gate, store, errors and telemetry
+- `packages/` - the boundary around the core: schema, gate, store, errors and telemetry, plus the acquirer and effects adapters
 - `tools/` - repo-internal CLIs that agents run: the fitness functions, the status line and the wren plugin
 - `docs/` - strategy documents and agent design
 
@@ -238,7 +238,7 @@ The same stream consumer publishes each payment event to the order and finance s
 
 The order and finance services authenticate with IAM (SigV4). API Gateway IAM authorisation admits the roles that the API resource policy names in their accounts.
 
-A Lambda request authoriser guards the notification endpoint. It verifies the HMAC signature of each notification with the shared secret in Secrets Manager. It rejects an unsigned or wrongly signed notification.
+The notification handler verifies the HMAC signature of each notification with the shared secret in Secrets Manager before it parses the body. It rejects an unsigned or wrongly signed notification with a `401`. The check sits in the handler, not in a Lambda request authoriser, because API Gateway never passes the request body to an authoriser.
 
 The storefront never calls Payments. It tokenises the card with the client SDK of the acquirer and passes the card token to the order service. No card number reaches Payments.
 

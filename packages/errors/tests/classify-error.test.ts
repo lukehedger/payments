@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  AuthenticationError,
   classifyError,
   ConflictError,
   DecisionRejectedError,
@@ -20,6 +21,7 @@ describe('classifyError', () => {
       new ValidationError([{ path: ['quantity'], message: 'Too small' }]),
       'ValidationError',
     ],
+    [new AuthenticationError('Signature does not match'), 'Unauthenticated'],
     [new NotFoundError('Order ord-1 not found'), 'NotFound'],
     [new ConflictError('Account acc-1 changed during the request'), 'Conflict'],
   ])('classifies %p as a client error', (error, code) => {

@@ -134,6 +134,7 @@ describe('event-sourced gate', () => {
     expect(result).toEqual({
       outcome: 'replayed',
       state: { status: 'open', count: 5 },
+      events: [{ type: 'incremented', by: 5 }],
     });
     expect((await eventLog.read('counter-1')).version).toBe(2);
   });
@@ -173,5 +174,25 @@ describe('event-sourced gate', () => {
     const eventLog = createInMemoryEventLog<CounterEvent>({ clock });
 
     expect(await createGate(eventLog).load('counter-1')).toBeUndefined();
+  });
+
+  test('loads an event with the state it produced', async () => {
+    const eventLog = createInMemoryEventLog<CounterEvent>({ clock });
+    const gate = createGate(eventLog);
+    await gate.apply({ streamId: 'counter-1', command: { type: 'open' } });
+    await gate.apply({
+      streamId: 'counter-1',
+      command: { type: 'increment', by: 2 },
+    });
+    await gate.apply({
+      streamId: 'counter-1',
+      command: { type: 'increment', by: 3 },
+    });
+
+    expect(await gate.loadEvent('counter-1', 2)).toEqual({
+      event: { type: 'incremented', by: 2 },
+      state: { status: 'open', count: 2 },
+    });
+    expect(await gate.loadEvent('counter-1', 4)).toBeUndefined();
   });
 });

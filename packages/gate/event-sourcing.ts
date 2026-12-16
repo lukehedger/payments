@@ -27,7 +27,12 @@ export type EventSourcedResult<State, Event, Rejection> =
       readonly state: State;
       readonly events: readonly Event[];
     }
-  | { readonly outcome: 'replayed'; readonly state: State }
+  // The events carry what the first command with the key appended, such as a generated id.
+  | {
+      readonly outcome: 'replayed';
+      readonly state: State;
+      readonly events: readonly Event[];
+    }
   | { readonly outcome: 'rejected'; readonly rejection: Rejection }
   | { readonly outcome: 'conflict' };
 
@@ -36,6 +41,11 @@ export type EventSourcedGate<State, Command, Event, Rejection> = {
     input: EventSourcedCommand<Command>,
   ) => Promise<EventSourcedResult<State, Event, Rejection>>;
   readonly load: (streamId: string) => Promise<State | undefined>;
+  // The event at a sequence and the state once it applied, so an effect sees the state its event produced.
+  readonly loadEvent: (
+    streamId: string,
+    sequence: number,
+  ) => Promise<{ readonly event: Event; readonly state: State } | undefined>;
 };
 
 export const createEventSourcedGate = <State, Command, Event, Rejection>(
@@ -67,10 +77,19 @@ export const createEventSourcedGate = <State, Command, Event, Rejection>(
     const stream = await deps.eventLog.read(streamId);
     const state = replay(stream.events);
 
-    const isReplay =
-      idempotencyKey !== undefined &&
-      stream.events.some((stored) => stored.idempotencyKey === idempotencyKey);
-    if (isReplay) return { outcome: 'replayed', state };
+    const replayed =
+      idempotencyKey === undefined
+        ? []
+        : stream.events.filter(
+            (stored) => stored.idempotencyKey === idempotencyKey,
+          );
+    if (replayed.length > 0) {
+      return {
+        outcome: 'replayed',
+        state,
+        events: replayed.map(({ event }) => event),
+      };
+    }
 
     const decision = deps.decide(state, command);
     if (decision.outcome === 'rejected') return decision;
@@ -89,5 +108,19 @@ export const createEventSourcedGate = <State, Command, Event, Rejection>(
     return { outcome: 'approved', state: next, events: decision.events };
   };
 
-  return { apply, load };
+  const loadEvent = async (
+    streamId: string,
+    sequence: number,
+  ): Promise<{ readonly event: Event; readonly state: State } | undefined> => {
+    const stream = await deps.eventLog.read(streamId);
+    const through = stream.events.filter(
+      (stored) => stored.sequence <= sequence,
+    );
+    const stored = through.at(-1);
+    if (stored === undefined || stored.sequence !== sequence) return undefined;
+
+    return { event: stored.event, state: replay(through) };
+  };
+
+  return { apply, load, loadEvent };
 };

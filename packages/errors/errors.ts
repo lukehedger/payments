@@ -14,6 +14,14 @@ export class ValidationError extends Error {
   }
 }
 
+// The request did not prove who sent it, such as a notification with a wrong signature.
+export class AuthenticationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AuthenticationError';
+  }
+}
+
 export class NotFoundError extends Error {
   constructor(message: string) {
     super(message);

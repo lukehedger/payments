@@ -10,7 +10,7 @@ Each call returns one of these outcomes. Nothing is thrown except store failures
 - `rejected` - the core refused the command. Carries the core's rejection as it was returned.
 - `conflict` - another write landed between the read and the write, so nothing was persisted. The caller may retry, which decides again on fresh state.
 
-- `replayed` - the stream already holds the idempotency key, so nothing was appended. Carries the current state.
+- `replayed` - the stream already holds the idempotency key, so nothing was appended. Carries the current state and the events the first command with the key appended.
 
 Bind the gate once per entity, such as in `order.ts`. The binding is what the shell's handlers call. It exposes two methods:
 
@@ -21,7 +21,9 @@ The binding is also where the shell adds a fact to the command, before the gate 
 
 ## Public API
 
-- `createEventSourcedGate({ eventLog, initialState, decide, evolve })` - returns `apply({ streamId, command, idempotencyKey })` and `load(streamId)`. State is the replay of every event through `evolve` from `initialState`. `load` returns `undefined` for an empty stream.
+- `createEventSourcedGate({ eventLog, initialState, decide, evolve })` - returns `apply({ streamId, command, idempotencyKey })`, `load(streamId)` and `loadEvent(streamId, sequence)`. State is the replay of every event through `evolve` from `initialState`. `load` returns `undefined` for an empty stream. `loadEvent` returns the event at a sequence and the state once it applied.
+- `createPayments({ store, clock, generatePaymentId, generateTransferReference })` - the binding for payments in `payment.ts`. `initiate` claims the idempotency record, builds the context and opens the stream. `execute` runs a later command. `recordNotification` resolves a bank transfer by its reference, then runs the command with the notification id as its idempotency key. `read`, `listForOrder` and `readEffects` serve the reads. `readEffects` returns the durable functions and the published event that follow a persisted event (`payment-effects.ts`).
+- `connectPayments({ tableName, parseEvent })` - the binding a deployed handler uses, on the DynamoDB store.
 - `Decision<Event, Rejection>` - what `decide` returns: `{ outcome: 'approved', events }` or `{ outcome: 'rejected', rejection }`.
 - `EventSourcedCommand`, `EventSourcedResult`, `EventSourcedGate`, `EventSourcedGateDeps` - the types around them.
 

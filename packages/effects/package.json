@@ -1,0 +1,16 @@
+{
+  "name": "@payments/effects",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test:unit": "bun test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-eventbridge": "catalog:",
+    "@aws-sdk/client-lambda": "catalog:",
+    "@payments/errors": "workspace:*"
+  }
+}

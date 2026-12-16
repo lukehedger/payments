@@ -14,6 +14,8 @@ Every implementation passes the same contract suite in `tests/contract/`. The in
 
 - `EventLog<Event>` - `read(streamId)` returns the stream and its version. `append(streamId, { expectedVersion, idempotencyKey, events })` appends only when the stream is still at `expectedVersion`.
 - `createInMemoryEventLog(deps)` - the contract in memory.
+- `PaymentStore<Event>` - an `EventLog` keyed by payment id, plus `findPaymentsOfOrder`, `findPaymentOfTransfer` and `claimIdempotencyKey`. The append that opens a stream writes the index entries that `indexOf` returns for its first event in the same conditional write. A second payment with the same transfer reference is a conflict.
+- `createInMemoryPaymentStore({ clock, indexOf })` and `createDynamoPaymentStore({ clock, indexOf, tableName, parseEvent, client? })` - the two implementations. Both run the contract suite in `tests/contract/payment-store.ts`. The DynamoDB suite runs only when `DYNAMODB_ENDPOINT` and `PAYMENTS_TABLE_NAME` name a table, such as one in DynamoDB Local.
 - `EventStream`, `StoredEvent`, `Append`, `AppendResult` - the types around them.
 
 ## Example

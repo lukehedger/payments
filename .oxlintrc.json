@@ -198,7 +198,143 @@
       }
     },
     {
-      "files": ["packages/**"],
+      "files": ["api/**"],
+      "excludeFiles": ["api/**/tests/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@payments/*",
+                  "!@payments/schema",
+                  "!@payments/gate",
+                  "!@payments/telemetry",
+                  "!@payments/errors",
+                  "!@payments/acquirer",
+                  "@aws-sdk/*",
+                  "@aws/*"
+                ],
+                "message": "A handler parses the input, calls the gate and returns the result. Move any other logic down a layer."
+              },
+              {
+                "group": [
+                  "../**/core/**",
+                  "../**/packages/**",
+                  "../**/tools/**"
+                ],
+                "message": "Import another workspace package by its name so the layer rules apply."
+              },
+              {
+                "group": ["bun", "bun:*", "!bun:test"],
+                "message": "Bun is dev tooling only. Deployed code runs on Node.js."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["async/**"],
+      "excludeFiles": ["async/**/tests/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@payments/*",
+                  "!@payments/schema",
+                  "!@payments/gate",
+                  "!@payments/telemetry",
+                  "!@payments/errors",
+                  "!@payments/acquirer",
+                  "!@payments/effects",
+                  "@aws-sdk/*"
+                ],
+                "message": "An async handler parses its input, calls the acquirer or the gate and starts its effects. Move any other logic down a layer."
+              },
+              {
+                "group": [
+                  "../**/core/**",
+                  "../**/packages/**",
+                  "../**/tools/**"
+                ],
+                "message": "Import another workspace package by its name so the layer rules apply."
+              },
+              {
+                "group": ["bun", "bun:*", "!bun:test"],
+                "message": "Bun is dev tooling only. Deployed code runs on Node.js."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/acquirer/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@payments/*",
+                  "!@payments/schema",
+                  "!@payments/errors"
+                ],
+                "message": "The acquirer client calls the acquirer and parses its answers. It imports only the schema and the errors packages."
+              },
+              {
+                "group": [
+                  "../**/core/**",
+                  "../**/packages/**",
+                  "../**/tools/**"
+                ],
+                "message": "Import another workspace package by its name so the layer rules apply."
+              },
+              {
+                "group": ["bun", "bun:*", "!bun:test"],
+                "message": "Bun is dev tooling only. Deployed code runs on Node.js."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/effects/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@payments/*", "!@payments/errors"],
+                "message": "The effects package starts durable functions and publishes events. It knows nothing of the domain, so it imports only the errors package."
+              },
+              {
+                "group": [
+                  "../**/core/**",
+                  "../**/packages/**",
+                  "../**/tools/**"
+                ],
+                "message": "Import another workspace package by its name so the layer rules apply."
+              },
+              {
+                "group": ["bun", "bun:*", "!bun:test"],
+                "message": "Bun is dev tooling only. Deployed code runs on Node.js."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["api/**", "async/**", "packages/**"],
       "rules": {
         "no-restricted-globals": [
           "error",

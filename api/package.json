@@ -1,0 +1,19 @@
+{
+  "name": "@payments/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:unit": "bun test"
+  },
+  "dependencies": {
+    "@payments/acquirer": "workspace:*",
+    "@payments/errors": "workspace:*",
+    "@payments/gate": "workspace:*",
+    "@payments/schema": "workspace:*",
+    "@payments/telemetry": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "catalog:"
+  }
+}

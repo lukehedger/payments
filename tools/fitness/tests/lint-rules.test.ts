@@ -176,6 +176,41 @@ const probes: readonly Probe[] = [
     expected: 'This package is a leaf',
   },
   {
+    rule: 'an API handler imports the store',
+    directory: 'api/payments',
+    source:
+      "import type { EventLog } from '@payments/store';\nexport type Log = EventLog<never>;",
+    expected: 'A handler parses the input, calls the gate',
+  },
+  {
+    rule: 'an API handler calls an AWS SDK',
+    directory: 'api/payments',
+    source:
+      "import { DynamoDBClient } from '@aws-sdk/client-dynamodb';\nexport const client = DynamoDBClient;",
+    expected: 'A handler parses the input, calls the gate',
+  },
+  {
+    rule: 'an async handler imports the core',
+    directory: 'async/payments',
+    source:
+      "import { decide } from '@payments/core';\nexport const decision = decide;",
+    expected: 'An async handler parses its input',
+  },
+  {
+    rule: 'the acquirer client imports the gate',
+    directory: 'packages/acquirer',
+    source:
+      "import type { Payments } from '@payments/gate';\nexport type Binding = Payments;",
+    expected: 'The acquirer client calls the acquirer',
+  },
+  {
+    rule: 'the effects package imports the schema',
+    directory: 'packages/effects',
+    source:
+      "import type { Same } from '@payments/schema';\nexport type Check = Same<1, 1>;",
+    expected: 'The effects package starts durable functions',
+  },
+  {
     rule: 'a conditional marker sits in a run of imports',
     directory: 'packages/errors',
     source:

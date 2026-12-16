@@ -1,4 +1,5 @@
 import {
+  AuthenticationError,
   ConflictError,
   DecisionRejectedError,
   IntegrationError,
@@ -21,6 +22,8 @@ export type ErrorClassification = {
 // The single source of truth for the error taxonomy, so every entry point records the same outcome for the same failure.
 export const classifyError = (error: unknown): ErrorClassification => {
   if (error instanceof ValidationError) return clientError('ValidationError');
+  if (error instanceof AuthenticationError)
+    return clientError('Unauthenticated');
   if (error instanceof NotFoundError) return clientError('NotFound');
   if (error instanceof ConflictError) return clientError('Conflict');
   if (error instanceof DecisionRejectedError) return clientError(error.code);

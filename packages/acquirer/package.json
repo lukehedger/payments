@@ -1,0 +1,17 @@
+{
+  "name": "@payments/acquirer",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test:unit": "bun test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-secrets-manager": "catalog:",
+    "@payments/errors": "workspace:*",
+    "@payments/schema": "workspace:*",
+    "zod": "catalog:"
+  }
+}
