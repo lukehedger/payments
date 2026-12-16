@@ -247,10 +247,9 @@ The storefront never calls Payments. It tokenises the card with the client SDK o
 | Environment | Account               | Region    |
 | ----------- | --------------------- | --------- |
 | Development | `payments-dev`        | eu-west-2 |
-| Staging     | `payments-staging`    | eu-west-2 |
 | Production  | `payments-production` | eu-west-2 |
 
-Each account holds one stack. The account ids live in the configuration of the CDK app, never in a stack or resource name. The system runs in one region. Point-in-time recovery and a redeploy cover recovery.
+Each account holds one stack. There is no staging account. The account ids live in the configuration of the CDK app, never in a stack or resource name. The system runs in one region. Point-in-time recovery and a redeploy cover recovery.
 
 ### AWS services
 
